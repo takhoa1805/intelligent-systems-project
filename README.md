@@ -2,7 +2,24 @@
 
 Signal Shop is a full-stack digital electronics storefront built for the Intelligent Systems course lab. Customers can browse and search products, open detailed product pages, receive contextual recommendations, manage a persistent cart, and complete a demo checkout. Administrators can view sales analytics and create, edit, or soft-delete catalog products.
 
-The project also prepares the data boundary for a hybrid recommender system. Purchases are stored as transaction baskets for Association Rule Mining (ARM), product text and tags are available for word embeddings, and the prototype displays curated recommendation examples while the learned pipeline is pending. Interaction histories are outside the report scope.
+Behind the store sits a hybrid recommender. A data warehouse turns purchases into training data; a Python pipeline learns association rules (which products are bought together) and word embeddings (which products are described alike), evaluates them, and publishes a version that the API serves on the home page, product pages and cart. Interaction histories are outside the report scope.
+
+## System components
+
+| Component | Folder | Technology | Runs as / port | Role |
+| --- | --- | --- | --- | --- |
+| Web client | `client/` | React 19, Vite, React Router, Recharts | Vite dev server, **5173** | Storefront, cart and checkout; admin dashboard; data-science workspace (preview) |
+| REST API | `server/` | Node.js, Express 4, TypeScript, Zod, Prisma | Node process, **4000** | Catalogue, orders, admin analytics, recommendations (`/api/*`) |
+| Operational database | `server/db/migrations/` | PostgreSQL 16, Flyway | Docker `db`, **5432** | Store data, imported Olist dataset, published recommendation tables (`rec_*`) |
+| Data warehouse | `warehouse/` | PostgreSQL 16, Python 3.12, dbt 1.9 | Docker `warehouse`, **5433**; one-shot `dw-pipeline` | Tested star schema and marts for reporting and ML ([details](#data-warehouse)) |
+| Recommender pipeline | `ml/` | Python 3.12, mlxtend, gensim | One-shot Docker `ml-pipeline` | Trains, evaluates, publishes and activates model versions ([details](#recommender-pipeline)) |
+| Experiment tracking | — | MLflow 2.19 | Docker `mlflow`, **5001** | Parameters, metrics and files of every training run |
+| Dataset | `dataset/` | 9 Olist CSV files | Mounted read-only into `db` | Source of historical orders and products |
+
+Data flows one way: the store writes orders to the operational database → `npm run dw:refresh`
+copies and validates them into the warehouse → `npm run ml:run` trains on the warehouse marts and
+writes `rec_*` tables back to the operational database → the API serves the **active** version.
+Everything except Node.js runs in Docker, so no local Python or PostgreSQL is needed.
 
 ## Report mockup preview
 
@@ -43,6 +60,8 @@ The assignment requires two essays (minimum 1,000 words each), one lab containin
 - PostgreSQL 16 in Docker
 - Recharts for admin analytics
 - Plain CSS design system (responsive, no image assets required)
+- Data warehouse: dbt 1.9 on PostgreSQL 16 (Python 3.12 in Docker)
+- Recommender: mlxtend (FP-Growth, Apriori), gensim (Word2Vec / FastText), MLflow tracking
 
 ## Run locally
 
@@ -65,6 +84,26 @@ Open:
 
 If the API is not running, the storefront automatically enters preview mode with a local mock catalog. Orders and added products are not persisted in preview mode.
 
+### Run the whole system (store + warehouse + recommender)
+
+After the steps above (database loaded, `npm run dev` running in another terminal):
+
+```bash
+npm run dw:start              # 1. start the warehouse database (port 5433)
+npm run dw:refresh            # 2. load it (first run ~1 min; builds the image)
+npm run ml:start              # 3. start MLflow (http://localhost:5001)
+npm run ml:run                # 4. train + evaluate a new version, e.g. hybrid-v3 (~1 min)
+npm run ml:review             # 5. export the similar-product review sheet; fill it in, then
+npm run ml:review -- --import #    import the judgements
+npm run ml:publish            # 6. check the acceptance criteria
+npm run ml:activate -- hybrid-v3   # 7. serve it (use the version name printed by ml:run)
+```
+
+Reload the storefront: product pages, the cart and the home page now show the model's
+recommendations with a reason per item, and **Admin → Recommendation model** shows the active
+version. Until a version is activated, the API serves a simple category-based placeholder.
+`npm run db:stop` stops all containers (data is kept in Docker volumes).
+
 ## Useful scripts
 
 ```bash
@@ -77,7 +116,33 @@ npm run db:info    # inspect Flyway migration status
 npm run db:stop   # stop containers
 npm run db:test   # test all migrations and Olist assertions in an isolated temporary database
 npm run test:catalog -w server # read-only API checks; requires running database and API
+npm run dw:status  # warehouse batches and table sizes   (see "Data warehouse")
+npm run ml:list    # model versions and key metrics      (see "Recommender pipeline")
 ```
+
+## Testing
+
+| What | Command | Needs | Checks |
+| --- | --- | --- | --- |
+| Types and build | `npm run typecheck -w server` and `npm run build` | `npm install` | Strict TypeScript of the API; production build of the client |
+| Migrations and import | `npm run db:test` | Docker | All Flyway migrations and Olist import assertions in a throw-away database |
+| API integration | `npm run test:catalog -w server` | Database and API running (`npm run dev`) | Paging, filters and validation of catalogue endpoints; admin aggregates reconcile with orders; recommendations are bounded, unique, active and in score order; invalid strategies are rejected |
+| Warehouse data quality | runs on every `npm run dw:refresh`; or `npm run dw:dbt -- test` | Warehouse loaded | 51 dbt tests: keys, relationships, accepted statuses, non-negative amounts, completeness and reconciliation |
+| Model quality | `npm run ml:run` (or `npm run ml:evaluate`) | Warehouse loaded, MLflow running | Basket completion (precision, recall, hit rate, coverage at K) against the popularity baseline; acceptance criteria checked by `ml:publish` |
+
+The integration tests are read-only. To point them at an API on another port, set
+`CATALOG_TEST_URL`, e.g. `CATALOG_TEST_URL=http://localhost:4011 npm run test:catalog -w server`.
+
+**Manual check in the browser** (with a model version active):
+
+1. Home page: the *Popular right now* shelf shows the model version in its label.
+2. A product page: *Frequently bought together* lists items with reasons such as
+   "Bought together in 2 orders (confidence 50%, lift …)" or "Similar product text"; the
+   *Similar products* tab shows embedding neighbours. Product 154 has an association rule in `hybrid-v2`.
+3. Add the product to the cart: *Complete your basket* suggests two items that are not in the cart.
+4. **Admin**: the *Recommendation model* panel shows the active version, fusion weights and recall.
+5. Run `npm run ml -- deactivate` and reload: the shelves say no trained model is active, and the
+   admin panel shows *None active*.
 
 ## Data warehouse
 
