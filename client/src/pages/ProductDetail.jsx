@@ -49,6 +49,6 @@ export default function ProductDetail({ modelVersion, products, addToCart, offli
       </div>
     </section>
     <nav className="recommendation-tabs" aria-label="Product recommendations"><span>Recommendations for your product</span><div><button aria-pressed={recommendationKind === 'complementary'} onClick={() => selectRecommendations('complementary')}>Frequently bought together</button><button aria-pressed={recommendationKind === 'similar'} onClick={() => selectRecommendations('similar')}>Similar products</button></div></nav>
-    <RecommendationShelf modelVersion={modelVersion} products={products} context={[product]} kind={recommendationKind} searchQuery={searchQuery} onAdd={addToCart} />
+    <RecommendationShelf modelVersion={modelVersion} products={products} context={[product]} kind={recommendationKind} searchQuery={searchQuery} onAdd={addToCart} offline={offline} />
   </main>;
 }

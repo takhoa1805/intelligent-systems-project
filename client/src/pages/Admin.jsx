@@ -135,7 +135,7 @@ export default function Admin({ lab, categories, offline, onProductsChanged }) {
 
     </>}
 
-    <ModelStatus lab={lab} />
+    <ModelStatus lab={lab} offline={offline} />
     <OrderTable offline={offline} />
     <section className="panel catalog-panel" aria-busy={catalogLoading}>
       <div className="panel-head"><div><span>CATALOG</span><h3>Manage products</h3></div><small role="status">{catalogLoading ? 'Loading products…' : catalogError ? 'Products could not be loaded.' : `${total.toLocaleString()} active products${products.length ? ` · Showing ${((page - 1) * PAGE_SIZE + 1).toLocaleString()}–${((page - 1) * PAGE_SIZE + products.length).toLocaleString()}` : ''}`}</small></div>

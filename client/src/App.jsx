@@ -64,7 +64,7 @@ export default function App() {
     <Header reportPreview={reportPreview} cartCount={cartCount} onCart={() => setCartOpen(true)} onSearch={(search) => navigate(`/shop?q=${encodeURIComponent(search)}`)} />
     {reportPreview ? <div className="demo-banner">Report preview · Sample catalogue and orders · Illustrative recommendation results</div> : offline && <div className="demo-banner">Offline preview · Sample catalogue and orders</div>}
     <Routes>
-      <Route path="/" element={<Home modelVersion={lab.active} products={products} loading={loading} addToCart={addToCart} />} />
+      <Route path="/" element={<Home modelVersion={lab.active} products={products} loading={loading} addToCart={addToCart} offline={offline} />} />
       <Route path="/shop" element={<Shop products={products} categories={categories} loading={loading} addToCart={addToCart} offline={offline} />} />
       <Route path="/products/:id" element={<ProductDetail modelVersion={lab.active} products={products} addToCart={addToCart} offline={offline} />} />
       <Route path="/admin" element={<Suspense fallback={<main className="admin-page" role="status">Loading dashboard…</main>}><Admin lab={lab} categories={categories} offline={offline} onProductsChanged={loadProducts} /></Suspense>} />

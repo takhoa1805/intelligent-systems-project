@@ -34,7 +34,7 @@ The assignment requires two essays (minimum 1,000 words each), one lab containin
 1. **Association Rule Mining** — learn frequently co-purchased items and generate explainable “bought together” candidates.
 2. **Word Embeddings** — rank semantically similar products from names, descriptions, categories and tags.
 
-`/api/recommendations` serves the active trained model version (see [Recommender pipeline](#recommender-pipeline)) and falls back to the original placeholder when no version is active. The storefront screens still use client-side curated examples in `client/src/prototype/data.js`; connecting them to the API is open work.
+`/api/recommendations` serves the active trained model version (see [Recommender pipeline](#recommender-pipeline)) and falls back to the original placeholder when no version is active. The home, product-page and cart shelves and the admin model panel read this API; the curated examples in `client/src/prototype/data.js` are used only in offline and report-preview mode.
 
 ## Stack
 
