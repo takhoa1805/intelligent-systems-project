@@ -64,15 +64,22 @@ for (const endpoint of ['/products', '/admin/products']) {
   });
 }
 
-test('recommendations preserve category priority, score order and bounded unique results', async () => {
+test('recommendations return bounded, unique, active results in score order', async () => {
   const anchor = (await get<ProductPageDto>('/products')).items[0]!;
   const categoryCount = await db.product.count({where:{active:true,categoryId:anchor.category_id,id:{not:anchor.id}}});
-  const { items } = await get<{items:(ProductDto & {score:number})[]}>(`/recommendations?productId=${anchor.id}&limit=4`);
+  const { model, items } = await get<{model:string;items:(ProductDto & {score:number})[]}>(`/recommendations?productId=${anchor.id}&limit=4`);
   assert.ok(items.length <= 4);
   assert.equal(new Set(items.map((p) => p.id)).size, items.length);
   assert.ok(items.every((p) => p.id !== anchor.id && p.active));
-  assert.equal(items.filter((p) => p.category_id === anchor.category_id).length, Math.min(4,categoryCount));
+  // Category priority is a placeholder rule; learned versions rank by rules and embeddings.
+  if (model === 'hybrid-placeholder-v0') assert.equal(items.filter((p) => p.category_id === anchor.category_id).length, Math.min(4,categoryCount));
   for (let i=1;i<items.length;i++) assert.ok(items[i-1]!.score >= items[i]!.score);
+});
+
+test('recommendations reject unknown strategies and report the active model', async () => {
+  assert.equal((await fetch(`${base}/api/recommendations?strategy=unknown`)).status, 400);
+  const { active } = await get<{active:null|{version:string;status:string}}>('/recommendations/model');
+  if (active) assert.equal(active.status, 'published');
 });
 
 test('Admin aggregates reconcile with order records and historical line items', async () => {

@@ -1,0 +1,8 @@
+psycopg[binary]~=3.2.0
+numpy==1.26.4
+pandas==2.2.3
+scipy==1.13.1
+mlxtend==0.23.1
+gensim==4.3.3
+mlflow-skinny==2.19.0
+PyYAML==6.0.2

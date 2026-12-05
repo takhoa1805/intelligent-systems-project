@@ -34,7 +34,7 @@ The assignment requires two essays (minimum 1,000 words each), one lab containin
 1. **Association Rule Mining** — learn frequently co-purchased items and generate explainable “bought together” candidates.
 2. **Word Embeddings** — rank semantically similar products from names, descriptions, categories and tags.
 
-The current `/api/recommendations` route remains a placeholder. The screenshot prototype uses client-side curated recommendations in `client/src/prototype/data.js`; connect the recommendation components to the trained API when the hybrid pipeline is implemented.
+`/api/recommendations` serves the active trained model version (see [Recommender pipeline](#recommender-pipeline)) and falls back to the original placeholder when no version is active. The storefront screens still use client-side curated examples in `client/src/prototype/data.js`; connecting them to the API is open work.
 
 ## Stack
 
@@ -128,6 +128,69 @@ Known limits: order status changes after loading are not picked up incrementally
 immutable in this app; use `dw:refresh:full`); a product version starts at the product's last
 `updated_at` seen at refresh time, so two edits between refreshes collapse into one version.
 
+## Recommender pipeline
+
+Python code in [`ml/`](ml/) trains the two recommendation models from the warehouse marts,
+evaluates them, and publishes versioned results that the API serves. It runs in Docker
+(Python 3.12: mlxtend, gensim, MLflow); no local Python is needed.
+
+- **Association rules** (FP-Growth, mlxtend) on completed baskets, at product level and at
+  category level, with support, confidence and lift. Apriori re-mines the category itemsets as
+  a cross-check (they must be identical).
+- **Word embeddings** (gensim Word2Vec, or FastText) trained on the product text; a product
+  vector is the tf-idf weighted mean of its word vectors; neighbours by cosine similarity.
+- **Hybrid**: rule, category-rule and embedding candidates fused by weighted reciprocal rank,
+  topped up with popular products. Lists are precomputed for every product and for three
+  strategies (`hybrid`, `rules`, `similar`).
+
+```bash
+npm run db:start && npm run dw:start && npm run dw:refresh   # data must be in the warehouse
+npm run ml:start              # MLflow tracking server, UI at http://localhost:5001
+npm run ml:run                # train a new version (e.g. hybrid-v3) and evaluate it (~1 min)
+npm run ml:list               # versions, status and key metrics
+npm run ml:review             # export the blind similar-product review sheet to ml/reviews/
+# fill the `relevant` column (1/0) in ml/reviews/<version>-review.csv, then:
+npm run ml:review -- --import # score the review (embedding vs same-category baseline)
+npm run ml:publish            # check acceptance criteria -> published or rejected
+npm run ml:activate -- hybrid-v3   # the API now serves this version
+npm run ml -- deactivate      # back to the placeholder; also: ml -- show|evaluate|delete <version>
+```
+
+**Lifecycle.** `training -> trained -> evaluated -> published | rejected`, and one published
+version can be active. Everything a run uses is set in
+[`ml/config/experiment.yml`](ml/config/experiment.yml): split date, thresholds, embedding
+hyper-parameters, fusion weights, list length K and the acceptance criteria. The whole file is
+stored with the version before evaluation. `publish` refuses a version without evaluation or
+review results, and rejects it if a criterion fails.
+
+**Evaluation.** Baskets bought before `test_from` (default 2018-06-01) train the models.
+Each later multi-product basket is split into one context product and the rest as targets.
+Precision, recall, hit rate at K and catalogue coverage are reported for `popular` (baseline),
+`rules`, `similar` and `hybrid`. The similar-product review is manual: reviewers judge a fixed,
+seeded sample without seeing which method suggested each product.
+
+**Where things are stored**
+
+| Place | Contents |
+| --- | --- |
+| Operational DB `rec_model_versions` | version, status, active flag, config, dataset stats, metrics, acceptance results, MLflow run id |
+| `rec_rules`, `rec_similar_products`, `rec_popular` | mined rules, embedding neighbours, popularity per version |
+| `rec_recommendations` | final ranked lists per product and strategy (what the API and evaluation read) |
+| MLflow (volume `signal_shop_mlflow`) | parameters, metrics, rule CSVs, the trained embedding model, review sheets |
+
+**API.** `GET /api/recommendations?productId=&limit=&strategy=hybrid|rules|similar` returns
+items with `score`, `source` (`rule`, `category`, `similar`, `popular`) and a readable
+`reason`; `GET /api/recommendations/model` describes the active version.
+
+**Change something:** edit `ml/config/experiment.yml` (or code in `ml/signal_ml/`), then
+`npm run ml:run`; code is mounted, so only `requirements.txt` changes need a rebuild
+(`ml:run` rebuilds anyway). Each version stores about 1.2 million list rows; delete versions
+you no longer need with `npm run ml -- delete <version>`.
+
+Known limits: product text is generated from templates, so embedding neighbours almost always
+share the category; few baskets contain several products, so product rules cover under 1% of
+products and most lists rely on the embedding and popularity.
+
 ## Backend structure
 
 The API is organized by feature under `server/src/modules`. Each feature keeps HTTP controllers, business rules, and Prisma repositories separate. Shared configuration, error handling, and transaction helpers live outside the feature modules.
@@ -174,19 +237,14 @@ Historical date/currency/status-aware reporting remains separate future work.
 | `products` | Embedding corpus: name, description, category and tags |
 | `user_events` | Legacy schema retained; the storefront no longer writes interaction events |
 
-Suggested future pipeline:
-
-1. Export completed order baskets and learn rules using support, confidence and lift.
-2. Encode product text using Word2Vec, FastText or a sentence-transformer.
-3. Retrieve candidates from both models, normalize their scores, and blend them.
-4. Evaluate basket completion with precision@K, recall@K and coverage against a popularity baseline.
-5. Review similar-product relevance separately against a category baseline and retain the model/dataset versions.
+The pipeline that uses these tables is described in [Recommender pipeline](#recommender-pipeline).
 
 ## API map
 
 - `GET /api/products?search=&category=&sort=featured&page=1&pageSize=24`
 - `GET /api/categories`
-- `GET /api/recommendations?productId=&limit=4`
+- `GET /api/recommendations?productId=&limit=4&strategy=hybrid`
+- `GET /api/recommendations/model`
 - `POST /api/events`
 - `POST /api/orders`
 - `GET /api/admin/overview`

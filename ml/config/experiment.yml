@@ -1,0 +1,60 @@
+# Experiment protocol for one training run. The whole file is stored with the model
+# version (rec_model_versions.params) and logged to MLflow BEFORE evaluation, so the
+# split, list length, baselines and acceptance criteria are fixed up front (FR-D07).
+
+dataset:
+  # Chronological split: completed baskets purchased before this date train the models;
+  # multi-product baskets on/after it form the held-out test set.
+  test_from: "2018-06-01"
+
+association_rules:
+  # Product level: FP-Growth over product baskets.
+  product_min_baskets: 2        # absolute minimum co-occurrence count
+  product_max_itemset: 3
+  product_min_confidence: 0.01
+  # Category level: FP-Growth over the set of categories in each basket.
+  category_min_baskets: 5
+  category_max_itemset: 3
+  category_min_confidence: 0.005
+  min_lift: 1.0
+  apriori_crosscheck: true      # re-mine category itemsets with Apriori and compare
+
+embeddings:
+  algorithm: word2vec           # word2vec | fasttext
+  vector_size: 100
+  window: 5
+  min_count: 2
+  sg: 1                         # 1 = skip-gram, 0 = CBOW
+  negative: 10
+  epochs: 10
+  seed: 42
+  weighting: tfidf              # product vector = tf-idf weighted mean of word vectors | mean
+  neighbours: 20
+
+hybrid:
+  list_length: 12               # rows stored per anchor product and strategy
+  rrf_k: 10                     # weighted reciprocal-rank fusion: sum w / (k + rank)
+  weights: {rule: 1.0, category: 0.4, similar: 0.6}
+  category_candidates: 10       # popular products taken from each consequent category
+
+popularity:
+  global_top: 100
+  per_category_top: 30
+
+evaluation:
+  k: 10
+  baseline: popular
+
+acceptance:
+  # Basket completion on the held-out window.
+  hybrid_recall_ratio_to_baseline: 1.0       # hybrid recall@k >= ratio * baseline recall@k
+  hybrid_coverage_must_exceed_baseline: true
+  # Manual similar-product review (see `npm run ml:review`).
+  review_required: true
+  review_min_precision: 0.5                  # embedding precision@n on the reviewed sample
+  review_must_match_category_baseline: true  # embedding precision >= category baseline
+
+review:
+  sample_size: 20
+  top_n: 5
+  seed: 7

@@ -79,6 +79,57 @@ services:
       - ./warehouse:/app
     command: ["refresh"]
 
+  # Experiment tracking for the ML pipeline: parameters, metrics and artefact files.
+  # UI at http://localhost:5001 (5000 is often taken by macOS AirPlay).
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.19.0
+    container_name: signal-shop-mlflow
+    restart: unless-stopped
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts --serve-artifacts
+    ports:
+      - "5001:5000"
+    volumes:
+      - signal_shop_mlflow:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-shot runner for the recommender pipeline (Python 3.12: mlxtend, gensim, MLflow).
+  # Reads the warehouse marts, writes rec_* tables to the operational database.
+  # Run it through `npm run ml:*` (see README).
+  ml-pipeline:
+    build: ./ml
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+      warehouse:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    environment:
+      APP_HOST: db
+      APP_PORT: 5432
+      APP_DBNAME: signal_shop
+      APP_USER: postgres
+      APP_PASSWORD: postgres
+      DW_HOST: warehouse
+      DW_PORT: 5432
+      DW_DBNAME: signal_dw
+      DW_USER: postgres
+      DW_PASSWORD: postgres
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      # Mounted so code, config and review sheets are shared with the host.
+      - ./ml:/app
+    command: ["list"]
+
 volumes:
   signal_shop_data:
   signal_shop_dw_data:
+  signal_shop_mlflow:

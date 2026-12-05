@@ -19,7 +19,16 @@
     "dw:refresh": "docker compose run --rm --build dw-pipeline refresh",
     "dw:refresh:full": "docker compose run --rm --build dw-pipeline refresh --full",
     "dw:status": "docker compose run --rm dw-pipeline status",
-    "dw:dbt": "docker compose run --rm dw-pipeline dbt"
+    "dw:dbt": "docker compose run --rm dw-pipeline dbt",
+    "ml:start": "docker compose up -d --wait mlflow",
+    "ml:run": "docker compose run --rm --build ml-pipeline run",
+    "ml:train": "docker compose run --rm --build ml-pipeline train",
+    "ml:evaluate": "docker compose run --rm ml-pipeline evaluate",
+    "ml:review": "docker compose run --rm ml-pipeline review",
+    "ml:publish": "docker compose run --rm ml-pipeline publish",
+    "ml:activate": "docker compose run --rm ml-pipeline activate",
+    "ml:list": "docker compose run --rm ml-pipeline list",
+    "ml": "docker compose run --rm ml-pipeline"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
