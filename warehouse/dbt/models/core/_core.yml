@@ -1,0 +1,56 @@
+version: 2
+
+models:
+  - name: dim_date
+    description: One row per calendar day.
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+
+  - name: dim_category
+    description: One row per product category (type 1).
+    columns:
+      - name: category_sk
+        data_tests: [unique, not_null]
+      - name: category_id
+        data_tests: [unique, not_null]
+
+  - name: dim_product
+    description: One row per product version (type 2 slowly changing dimension).
+    columns:
+      - name: product_sk
+        data_tests: [unique, not_null]
+      - name: category_sk
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_category')
+              field: category_sk
+
+  - name: fact_order_line
+    description: >
+      Fact table at the grain of one purchased order line, with quantity, purchase-time
+      unit price, freight and revenue. Linked to the date, product-version and category dimensions.
+    columns:
+      - name: order_item_id
+        data_tests: [unique, not_null]
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_date')
+              field: date_key
+      - name: product_sk
+        data_tests:
+          - not_null:
+              config:
+                where: "product_id is not null"
+          - relationships:
+              to: ref('dim_product')
+              field: product_sk
+      - name: quantity
+        data_tests: [non_negative]
+      - name: unit_price
+        data_tests: [non_negative]
+      - name: line_revenue
+        data_tests: [non_negative]

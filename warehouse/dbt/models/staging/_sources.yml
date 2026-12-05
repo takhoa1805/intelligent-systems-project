@@ -1,0 +1,46 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Rows copied from the operational database by dw.py (one load batch per refresh).
+    schema: raw
+    tables:
+      - name: categories
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+      - name: products
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+          - name: category_id
+            data_tests:
+              - not_null
+              - relationships:
+                  to: source('raw', 'categories')
+                  field: id
+      - name: orders
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+          - name: status
+            data_tests: [not_null]
+      - name: order_items
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+          - name: order_id
+            data_tests:
+              - not_null
+              - relationships:
+                  to: source('raw', 'orders')
+                  field: id
+          - name: product_id
+            data_tests:
+              - relationships:
+                  to: source('raw', 'products')
+                  field: id
+          - name: quantity
+            data_tests: [not_null, non_negative]
+          - name: unit_price
+            data_tests: [not_null, non_negative]

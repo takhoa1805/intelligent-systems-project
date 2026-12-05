@@ -33,5 +33,52 @@ services:
       FLYWAY_CONNECT_RETRIES: 10
     command: migrate
 
+  # Analytical data warehouse: a separate PostgreSQL database filled only by the
+  # dw-pipeline service (extract + dbt). The storefront never reads from it.
+  warehouse:
+    image: postgres:16-alpine
+    container_name: signal-shop-dw
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: signal_dw
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - signal_shop_dw_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d signal_dw"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-shot runner for the warehouse pipeline (Python 3.12 + dbt). Not started by
+  # `docker compose up`; run it with `npm run dw:refresh` (see README).
+  dw-pipeline:
+    build: ./warehouse
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+      warehouse:
+        condition: service_healthy
+    environment:
+      SOURCE_HOST: db
+      SOURCE_PORT: 5432
+      SOURCE_DBNAME: signal_shop
+      SOURCE_USER: postgres
+      SOURCE_PASSWORD: postgres
+      DW_HOST: warehouse
+      DW_PORT: 5432
+      DW_DBNAME: signal_dw
+      DW_USER: postgres
+      DW_PASSWORD: postgres
+    volumes:
+      # Mount the code so edits to dw.py and the dbt models apply without a rebuild.
+      - ./warehouse:/app
+    command: ["refresh"]
+
 volumes:
   signal_shop_data:
+  signal_shop_dw_data:

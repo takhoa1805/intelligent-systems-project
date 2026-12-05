@@ -1,0 +1,29 @@
+name: signal_dw
+version: "1.0.0"
+config-version: 2
+profile: signal_dw
+
+model-paths: ["models"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+clean-targets: ["target", "logs"]
+
+vars:
+  # Orders that represent a completed purchase (Olist "delivered", storefront "paid").
+  # Only these form market baskets for association-rule mining.
+  completed_statuses: ["delivered", "paid"]
+  # Orders excluded from sales figures.
+  non_sales_statuses: ["canceled", "unavailable"]
+
+models:
+  signal_dw:
+    staging:
+      +schema: staging
+      +materialized: view
+    core:
+      +schema: core
+      +materialized: table
+    marts:
+      +schema: marts
+      +materialized: table

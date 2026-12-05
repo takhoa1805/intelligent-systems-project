@@ -79,6 +79,55 @@ npm run db:test   # test all migrations and Olist assertions in an isolated temp
 npm run test:catalog -w server # read-only API checks; requires running database and API
 ```
 
+## Data warehouse
+
+A separate PostgreSQL database (`signal_dw`, service `warehouse`, host port **5433**) holds a
+star schema built from the operational database. It feeds the admin sales reports and the
+ML pipeline; the storefront never reads from it. Code lives in [`warehouse/`](warehouse/):
+`dw.py` (extract and batch log) and a dbt project in `warehouse/dbt/`. Everything runs
+inside Docker (Python 3.12 + dbt), so no local Python is needed.
+
+```bash
+npm run db:start          # operational database (once)
+npm run dw:start          # start the warehouse database
+npm run dw:refresh        # extract changes -> dbt build -> tests -> record the batch
+npm run dw:status         # recent batches and table sizes
+npm run dw:refresh:full   # reload everything (keeps product history)
+npm run dw:dbt -- test    # any dbt command, e.g. `-- docs generate`, `-- ls`
+```
+
+**How a refresh works.** Refreshes are run by hand (no scheduler). The first one is a full
+load (about 1 minute including the image build). Later ones copy only products updated and
+orders created since the last *successful* batch, then run `dbt build`:
+
+| Layer (schema) | Contents |
+| --- | --- |
+| `raw` | Copies of `categories`, `products`, `orders`, `order_items`, tagged with `_batch_id` |
+| `staging` | Cleaned views: one purchase timestamp per order, `is_completed` / `is_sales` flags |
+| `snapshots` | `snap_products`: history of name, category, price and active flag |
+| `core` | `fact_order_line` (one row per purchased line), `dim_product` (type 2), `dim_category`, `dim_date` |
+| `marts` | Admin: `mart_sales_daily`, `mart_product_performance`, `mart_category_sales`. ML: `mart_baskets`, `mart_product_text` |
+| `meta` | `load_batches`: mode, status, rows extracted, dbt quality report per refresh |
+
+51 dbt tests (keys, relationships, accepted statuses, non-negative amounts, completeness
+and reconciliation) run on every refresh. If any fails, the batch is marked `failed`,
+downstream tables keep their last good version, and the next refresh retries the same
+changes. Completed orders are `delivered` (Olist) and `paid` (storefront); change them in
+`warehouse/dbt/dbt_project.yml` (`vars`).
+
+**Connect** with any SQL client: `postgresql://postgres:postgres@localhost:5433/signal_dw`
+(also in `.env.example` as `WAREHOUSE_URL`). Example: `select * from marts.mart_baskets limit 5;`
+
+**Add or change a model:** edit SQL under `warehouse/dbt/models/`, add tests in the
+neighbouring `_*.yml`, then `npm run dw:refresh`. No image rebuild is needed for SQL or
+`dw.py` changes (the folder is mounted). To wipe the warehouse:
+`docker compose rm -sf warehouse && docker volume rm intelligent-systems-project_signal_shop_dw_data`
+(the volume prefix is the folder name; this permanently deletes warehouse data).
+
+Known limits: order status changes after loading are not picked up incrementally (orders are
+immutable in this app; use `dw:refresh:full`); a product version starts at the product's last
+`updated_at` seen at refresh time, so two edits between refreshes collapse into one version.
+
 ## Backend structure
 
 The API is organized by feature under `server/src/modules`. Each feature keeps HTTP controllers, business rules, and Prisma repositories separate. Shared configuration, error handling, and transaction helpers live outside the feature modules.

@@ -1,0 +1,14 @@
+# Connection settings come from environment variables (set by docker-compose for the
+# dw-pipeline service). Defaults match the host-side ports in docker-compose.yml.
+signal_dw:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DW_HOST', 'localhost') }}"
+      port: "{{ env_var('DW_PORT', '5433') | int }}"
+      dbname: "{{ env_var('DW_DBNAME', 'signal_dw') }}"
+      user: "{{ env_var('DW_USER', 'postgres') }}"
+      password: "{{ env_var('DW_PASSWORD', 'postgres') }}"
+      schema: core
+      threads: 4

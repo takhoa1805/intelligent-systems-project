@@ -1,0 +1,27 @@
+version: 2
+
+models:
+  - name: mart_sales_daily
+    description: Daily orders, units, revenue and average order value (admin dashboard).
+    columns:
+      - name: revenue
+        data_tests: [non_negative]
+  - name: mart_product_performance
+    description: Best-seller and product performance figures (admin dashboard).
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+  - name: mart_category_sales
+    description: Monthly sales per category (admin dashboard).
+  - name: mart_baskets
+    description: Distinct-product baskets of completed orders (association rule mining, evaluation).
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: n_products
+        data_tests: [not_null]
+  - name: mart_product_text
+    description: Product text documents (word embeddings).
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]

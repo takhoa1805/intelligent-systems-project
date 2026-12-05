@@ -1,0 +1,10 @@
+# Type-2 history of the product attributes that matter for analysis. A new version is
+# recorded whenever name, category, list price or active flag changes between refreshes.
+snapshots:
+  - name: snap_products
+    relation: ref('stg_products')
+    config:
+      schema: snapshots
+      unique_key: product_id
+      strategy: check
+      check_cols: [product_name, category_id, list_price, is_active]
