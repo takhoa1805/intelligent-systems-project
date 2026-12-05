@@ -13,12 +13,14 @@ from collections import Counter
 import numpy as np
 from gensim.models import FastText, Word2Vec
 
-TOKEN = re.compile(r"[a-z][a-z-]+")
+CHUNK = re.compile(r"[a-z0-9-]+")   # candidate tokens: runs of letters, digits and hyphens
+WORD = re.compile(r"[a-z][a-z-]+")  # kept: letters with inner hyphens, two or more characters
 
 
 def tokenise(document: str) -> list[str]:
-    # Letters only: drops prices, sizes and the generated hexadecimal product codes.
-    return TOKEN.findall((document or "").lower())
+    # Letters only: drops prices, sizes and the generated hexadecimal product codes. A chunk
+    # is kept or dropped whole, so a code such as "4fe644d7" leaves no fragment ("fe") behind.
+    return [chunk for chunk in CHUNK.findall((document or "").lower()) if WORD.fullmatch(chunk)]
 
 
 def train(corpus: list[list[str]], cfg: dict):

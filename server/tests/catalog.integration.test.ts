@@ -82,18 +82,27 @@ test('recommendations reject unknown strategies and report the active model', as
   if (active) assert.equal(active.status, 'published');
 });
 
+test('a malformed request body is a client error, not a server error', async () => {
+  // Rejected while parsing, before any database access.
+  const response = await fetch(`${base}/api/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{bad' });
+  assert.equal(response.status, 400);
+  assert.equal(((await response.json()) as { message: string }).message, 'Request body is not valid JSON');
+});
+
 test('Admin aggregates reconcile with order records and historical line items', async () => {
   const overview = await get<AdminOverviewDto>('/admin/overview');
-  const aggregate = await db.order.aggregate({where:{status:{not:'cancelled'}},_sum:{total:true},_avg:{total:true},_count:{id:true}});
+  // Independent copy of the sales population: canceled and unavailable orders are not sales.
+  const sales = {status:{notIn:['canceled','unavailable']}};
+  const aggregate = await db.order.aggregate({where:sales,_sum:{total:true},_avg:{total:true},_count:{id:true}});
   assert.equal(overview.summary.orders, aggregate._count.id);
   assert.equal(overview.summary.revenue, Number(aggregate._sum.total || 0));
   assert.equal(overview.summary.average_order, Number(aggregate._avg.total || 0));
   // An independent row-based oracle runs only in this test, never in the dashboard API.
-  const orders = await db.order.findMany({where:{status:{not:'cancelled'}},select:{customerId:true,customerEmail:true}});
+  const orders = await db.order.findMany({where:sales,select:{customerId:true,customerEmail:true}});
   const identities = new Set(orders.map((o)=>o.customerId ? `id:${o.customerId}` : o.customerEmail ? `email:${o.customerEmail}` : null).filter((key)=>key !== null));
   assert.equal(overview.summary.customers,identities.size);
   const categories = await db.category.findMany({select:{id:true,name:true}});
-  const lines = await db.orderItem.findMany({select:{quantity:true,unitPrice:true,product:{select:{id:true,name:true,categoryId:true}}}});
+  const lines = await db.orderItem.findMany({where:{order:sales},select:{quantity:true,unitPrice:true,product:{select:{id:true,name:true,categoryId:true}}}});
   const categoryCents = new Map(categories.map((c)=>[c.id,0]));
   const performance = new Map<number,{id:number;name:string;units:number;cents:number}>();
   for(const line of lines) {
@@ -108,7 +117,7 @@ test('Admin aggregates reconcile with order records and historical line items', 
   assert.deepEqual(overview.topProducts,[...performance.values()].sort((a,b)=>b.units-a.units||b.cents-a.cents||a.id-b.id).slice(0,5).map((p)=>({name:p.name,units:p.units,revenue:p.cents/100})));
   assert.equal(overview.trend.length,7);
   const firstDay = new Date(); firstDay.setUTCHours(0,0,0,0); firstDay.setUTCDate(firstDay.getUTCDate()-6);
-  const recent = await db.order.findMany({where:{status:{not:'cancelled'},createdAt:{gte:firstDay}},select:{createdAt:true,total:true}});
+  const recent = await db.order.findMany({where:{...sales,createdAt:{gte:firstDay}},select:{createdAt:true,total:true}});
   const dayTotals = new Map<string,number>();
   for(const order of recent) { const day=order.createdAt.toISOString().slice(0,10); dayTotals.set(day,(dayTotals.get(day)||0)+Math.round(Number(order.total||0)*100)); }
   for(let i=0;i<7;i++) { const day=new Date(firstDay); day.setUTCDate(day.getUTCDate()+i); assert.equal(overview.trend[i]!.revenue,(dayTotals.get(day.toISOString().slice(0,10))||0)/100); }

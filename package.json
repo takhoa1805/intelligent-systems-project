@@ -28,6 +28,7 @@
     "ml:publish": "docker compose run --rm ml-pipeline publish",
     "ml:activate": "docker compose run --rm ml-pipeline activate",
     "ml:list": "docker compose run --rm ml-pipeline list",
+    "ml:test": "docker compose run --rm --no-deps --build --entrypoint python ml-pipeline -W ignore::FutureWarning -m unittest discover -s tests -v",
     "ml": "docker compose run --rm ml-pipeline"
   },
   "devDependencies": {

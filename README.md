@@ -128,6 +128,7 @@ npm run ml:list    # model versions and key metrics      (see "Recommender pipel
 | Migrations and import | `npm run db:test` | Docker | All Flyway migrations and Olist import assertions in a throw-away database |
 | API integration | `npm run test:catalog -w server` | Database and API running (`npm run dev`) | Paging, filters and validation of catalogue endpoints; admin aggregates reconcile with orders; recommendations are bounded, unique, active and in score order; invalid strategies are rejected |
 | Warehouse data quality | runs on every `npm run dw:refresh`; or `npm run dw:dbt -- test` | Warehouse loaded | 51 dbt tests: keys, relationships, accepted statuses, non-negative amounts, completeness and reconciliation |
+| Pipeline regressions | `npm run ml:test` | Docker | Tokeniser, train/test window and minimum-count threshold on small synthetic inputs; no database needed |
 | Model quality | `npm run ml:run` (or `npm run ml:evaluate`) | Warehouse loaded, MLflow running | Basket completion (precision, recall, hit rate, coverage at K) against the popularity baseline; acceptance criteria checked by `ml:publish` |
 
 The integration tests are read-only. To point them at an API on another port, set
@@ -229,7 +230,9 @@ stored with the version before evaluation. `publish` refuses a version without e
 review results, and rejects it if a criterion fails.
 
 **Evaluation.** Baskets bought before `test_from` (default 2018-06-01) train the models.
-Each later multi-product basket is split into one context product and the rest as targets.
+Each multi-product basket from then until `test_to` (default 2018-09-01, the end of the Olist
+history) is split into one context product and the rest as targets; later orders, such as
+storefront checkouts, are in neither set.
 Precision, recall, hit rate at K and catalogue coverage are reported for `popular` (baseline),
 `rules`, `similar` and `hybrid`. The similar-product review is manual: reviewers judge a fixed,
 seeded sample without seeing which method suggested each product.

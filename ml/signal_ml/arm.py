@@ -49,7 +49,12 @@ def frequent_itemsets(baskets: list[frozenset[int]], min_count: int, max_len: in
         mine = apriori
     else:
         mine = fpgrowth
-    found = mine(onehot, min_support=min_count / len(multi), use_colnames=True, max_len=max_len)
+    # mlxtend takes a fraction and FP-Growth turns it back into a count with
+    # ceil(min_support * n). (min_count / n) * n can land just above min_count in floating
+    # point, which would raise the threshold by one basket; half a basket below it always
+    # resolves to exactly min_count, for FP-Growth and Apriori alike.
+    min_support = (min_count - 0.5) / len(multi)
+    found = mine(onehot, min_support=min_support, use_colnames=True, max_len=max_len)
     result: Itemsets = {}
     for support, items in zip(found.support, found.itemsets):
         if len(items) > 1:

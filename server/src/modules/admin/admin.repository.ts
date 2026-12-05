@@ -1,5 +1,11 @@
+import { Prisma } from '@prisma/client';
 import { db } from '../../config/database.js';
 import type { AdminOverviewDto } from './admin.dto.js';
+
+// Orders that do not count as sales. Same definition as the warehouse
+// (`non_sales_statuses` in warehouse/dbt/dbt_project.yml). The stored spelling is
+// "canceled" (Olist), not "cancelled".
+const NON_SALES_STATUSES = ['canceled', 'unavailable'];
 
 type NumericSummary = { revenue: string; orders: string; customers: string; average_order: string };
 type DailyRevenue = { day: string; revenue: string };
@@ -29,34 +35,43 @@ export async function getOverview(): Promise<AdminOverviewDto> {
 
   // Aggregate inside PostgreSQL: no full order/customer/item arrays cross into Node.
   // Numeric SQL results are text so Decimal/BigInt never escape into the JSON API.
+  // All four sales aggregates use the same order population.
+  const nonSales = Prisma.join(NON_SALES_STATUSES);
   const [summaries, daily, categories, topProducts, recentOrders] = await Promise.all([
     db.$queryRaw<NumericSummary[]>`
       SELECT COALESCE(SUM(total), 0)::text AS revenue,
              COUNT(*)::text AS orders,
              COUNT(DISTINCT COALESCE('id:' || customer_id, 'email:' || customer_email))::text AS customers,
              COALESCE(AVG(total), 0)::text AS average_order
-      FROM orders WHERE status <> 'cancelled'
+      FROM orders WHERE status NOT IN (${nonSales})
     `,
     db.$queryRaw<DailyRevenue[]>`
       SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
              COALESCE(SUM(total), 0)::text AS revenue
       FROM orders
-      WHERE status <> 'cancelled' AND created_at >= ${firstDay} AND created_at < ${nextDay}
+      WHERE status NOT IN (${nonSales}) AND created_at >= ${firstDay} AND created_at < ${nextDay}
       GROUP BY 1
     `,
     db.$queryRaw<CategoryRevenue[]>`
-      SELECT c.name, COALESCE(SUM(i.quantity * i.unit_price), 0)::text AS revenue
+      SELECT c.name, COALESCE(SUM(s.revenue), 0)::text AS revenue
       FROM categories c
       LEFT JOIN products p ON p.category_id = c.id
-      LEFT JOIN order_items i ON i.product_id = p.id
+      LEFT JOIN (
+        SELECT i.product_id, i.quantity * i.unit_price AS revenue
+        FROM order_items i JOIN orders o ON o.id = i.order_id
+        WHERE o.status NOT IN (${nonSales})
+      ) s ON s.product_id = p.id
       GROUP BY c.id, c.name
-      ORDER BY COALESCE(SUM(i.quantity * i.unit_price), 0) DESC, c.id
+      ORDER BY COALESCE(SUM(s.revenue), 0) DESC, c.id
       LIMIT 5
     `,
     db.$queryRaw<ProductPerformance[]>`
       SELECT p.name, SUM(i.quantity)::text AS units,
              SUM(i.quantity * i.unit_price)::text AS revenue
-      FROM order_items i JOIN products p ON p.id = i.product_id
+      FROM order_items i
+      JOIN orders o ON o.id = i.order_id
+      JOIN products p ON p.id = i.product_id
+      WHERE o.status NOT IN (${nonSales})
       GROUP BY p.id, p.name
       ORDER BY SUM(i.quantity) DESC, SUM(i.quantity * i.unit_price) DESC, p.id
       LIMIT 5

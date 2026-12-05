@@ -73,7 +73,7 @@ def train(config_path: Path = CONFIG) -> str:
 def _train(app, dw, vid: int, version: str, cfg: dict) -> None:
     timings = {}
     t = time.perf_counter()
-    ds = data.load(dw, cfg["dataset"]["test_from"])
+    ds = data.load(dw, cfg["dataset"]["test_from"], cfg["dataset"].get("test_to"))
     timings["load"] = time.perf_counter() - t
     registry.update(app, vid, dw_batch_id=ds.batch_id, dataset=ds.stats)
     mlflow.set_tag("dw_batch_id", ds.batch_id)
@@ -205,7 +205,7 @@ def evaluate(version: str | None = None) -> dict:
         raise SystemExit(f"{v['version']} is {v['status']}; only trained versions can be evaluated.")
     cfg = v["params"]
     k = cfg["evaluation"]["k"]
-    ds = data.load(dw, cfg["dataset"]["test_from"])
+    ds = data.load(dw, cfg["dataset"]["test_from"], cfg["dataset"].get("test_to"))
     if ds.batch_id != v["dw_batch_id"]:
         log(f"Note: warehouse is at batch {ds.batch_id}; {v['version']} was trained on "
             f"batch {v['dw_batch_id']}. The held-out window is the same date range.")

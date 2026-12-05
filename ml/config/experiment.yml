@@ -3,9 +3,13 @@
 # split, list length, baselines and acceptance criteria are fixed up front (FR-D07).
 
 dataset:
-  # Chronological split: completed baskets purchased before this date train the models;
-  # multi-product baskets on/after it form the held-out test set.
+  # Chronological split: completed baskets purchased before test_from train the models;
+  # multi-product baskets in [test_from, test_to) form the held-out test set.
   test_from: "2018-06-01"
+  # The Olist history ends in August 2018. The upper bound keeps later orders (the seeded
+  # demo orders, storefront checkouts) out of the test set, so results stay comparable
+  # between runs. Remove test_to for an open-ended window.
+  test_to: "2018-09-01"
 
 association_rules:
   # Product level: FP-Growth over product baskets.

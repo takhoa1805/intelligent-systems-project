@@ -20,7 +20,7 @@ class Dataset:
     snapshot_at: datetime
     products: pd.DataFrame            # product_id, category_id, category_name, product_name, document, is_active
     train: list[frozenset[int]]       # product baskets before the cut-off
-    test: list[frozenset[int]]        # multi-product baskets on/after the cut-off
+    test: list[frozenset[int]]        # multi-product baskets in the held-out window
     test_from: str
     stats: dict = field(default_factory=dict)
 
@@ -53,14 +53,32 @@ def load_baskets(dw: psycopg.Connection) -> pd.DataFrame:
         "select order_id, purchased_at, data_source, product_ids from marts.mart_baskets", dw)
 
 
-def load(dw: psycopg.Connection, test_from: str) -> Dataset:
+def split_baskets(baskets: pd.DataFrame, test_from: str,
+                  test_to: str | None = None) -> tuple[pd.Series, pd.Series]:
+    """Chronological split of the baskets frame: (train mask, test mask).
+
+    Train: purchased before `test_from`. Test: purchased in [test_from, test_to). Baskets on
+    or after `test_to` are used for neither, so orders placed later (e.g. in the storefront)
+    cannot change the held-out set. Without `test_to` the test window is open-ended.
+    """
+    start = pd.Timestamp(test_from)
+    in_train = baskets.purchased_at < start
+    in_test = ~in_train
+    if test_to:
+        end = pd.Timestamp(test_to)
+        if end <= start:
+            raise SystemExit(f"dataset.test_to ({test_to}) must be later than test_from ({test_from}).")
+        in_test &= baskets.purchased_at < end
+    return in_train, in_test
+
+
+def load(dw: psycopg.Connection, test_from: str, test_to: str | None = None) -> Dataset:
     batch_id, snapshot_at = latest_batch(dw)
     products = load_products(dw)
     baskets = load_baskets(dw)
-    cutoff = pd.Timestamp(test_from)
     sets = baskets.product_ids.map(frozenset)
-    in_test = baskets.purchased_at >= cutoff
-    train = list(sets[~in_test])
+    in_train, in_test = split_baskets(baskets, test_from, test_to)
+    train = list(sets[in_train])
     test = [s for s in sets[in_test] if len(s) > 1]
     stats = {
         "dw_batch_id": batch_id,
@@ -70,9 +88,11 @@ def load(dw: psycopg.Connection, test_from: str) -> Dataset:
         "baskets": len(baskets),
         "train_baskets": len(train),
         "train_multi_product_baskets": sum(len(s) > 1 for s in train),
-        "train_first_purchase": str(baskets.purchased_at[~in_test].min()),
+        "train_first_purchase": str(baskets.purchased_at[in_train].min()),
         "test_from": test_from,
+        "test_to": str(test_to) if test_to else None,
         "test_baskets": len(test),
         "test_last_purchase": str(baskets.purchased_at[in_test].max()),
+        "baskets_after_test_window": int((~in_train & ~in_test).sum()),
     }
     return Dataset(batch_id, snapshot_at, products, train, test, test_from, stats)

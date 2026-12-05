@@ -68,9 +68,9 @@ Set `CATALOG_TEST_URL` to target a different local API; its database must match 
 
 ## Existing reporting assumptions
 
-This update improves performance; the dashboard still uses its original reporting rules:
-summary and trend exclude only `cancelled`, while category/product totals include all order
-items. It still combines source currencies and displays dollar labels, and week-change
+Summary, trend, category and product totals all exclude `canceled` and `unavailable` orders,
+the same non-sales statuses as the warehouse (`non_sales_statuses` in
+`warehouse/dbt/dbt_project.yml`). The dashboard still combines source currencies and displays dollar labels, and week-change
 percentages are demo values. The seven-day chart reflects the current date, so a dataset
 from 2016–2018 has no recent historical sales. Currency/status/date-aware reporting remains
 separate work. No seller, review, payment or geolocation application screens were added.
