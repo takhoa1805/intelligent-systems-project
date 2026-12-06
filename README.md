@@ -126,9 +126,9 @@ npm run ml:list    # model versions and key metrics      (see "Recommender pipel
 | --- | --- | --- | --- |
 | Types and build | `npm run typecheck -w server` and `npm run build` | `npm install` | Strict TypeScript of the API; production build of the client |
 | Migrations and import | `npm run db:test` | Docker | All Flyway migrations and Olist import assertions in a throw-away database |
-| API integration | `npm run test:catalog -w server` | Database and API running (`npm run dev`) | Paging, filters and validation of catalogue endpoints; admin aggregates reconcile with orders; recommendations are bounded, unique, active and in score order; invalid strategies are rejected |
+| API integration | `npm run test:catalog -w server` | Database and API running (`npm run dev`) | Paging, filters and validation of catalogue endpoints; admin aggregates reconcile with orders and line items; the order list filters by every stored status; recommendations are bounded, unique, active and in score order; invalid strategies, out-of-range ids, malformed URLs and unsupported charsets are answered with 4xx |
 | Warehouse data quality | runs on every `npm run dw:refresh`; or `npm run dw:dbt -- test` | Warehouse loaded | 51 dbt tests: keys, relationships, accepted statuses, non-negative amounts, completeness and reconciliation |
-| Pipeline regressions | `npm run ml:test` | Docker | Tokeniser, train/test window and minimum-count threshold on small synthetic inputs; no database needed |
+| Pipeline regressions | `npm run ml:test` | Docker | Tokeniser, train/test window, minimum-count threshold and the review-sheet overwrite guard on small synthetic inputs; no database needed |
 | Model quality | `npm run ml:run` (or `npm run ml:evaluate`) | Warehouse loaded, MLflow running | Basket completion (precision, recall, hit rate, coverage at K) against the popularity baseline; acceptance criteria checked by `ml:publish` |
 
 The integration tests are read-only. To point them at an API on another port, set
@@ -217,6 +217,7 @@ npm run ml:list               # versions, status and key metrics
 npm run ml:review             # export the blind similar-product review sheet to ml/reviews/
 # fill the `relevant` column (1/0) in ml/reviews/<version>-review.csv, then:
 npm run ml:review -- --import # score the review (embedding vs same-category baseline)
+# exporting again refuses to erase filled judgements; `npm run ml:review -- --force` replaces the sheet
 npm run ml:publish            # check acceptance criteria -> published or rejected
 npm run ml:activate -- hybrid-v3   # the API now serves this version
 npm run ml -- deactivate      # back to the placeholder; also: ml -- show|evaluate|delete <version>

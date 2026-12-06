@@ -6,7 +6,11 @@ async function request(path, options = {}) {
     ...options,
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.message || 'Something went wrong');
+  if (!response.ok) {
+    const error = new Error(body.message || 'Something went wrong');
+    error.status = response.status;
+    throw error;
+  }
   return body;
 }
 

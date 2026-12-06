@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { parseDto } from '../../shared/dto/validation.js';
+import { MAX_INT4, parseDto } from '../../shared/dto/validation.js';
 
 export const eventTypes = ['product_view', 'search', 'add_to_cart', 'recommendation_click'] as const;
 export type EventType = typeof eventTypes[number];
@@ -18,7 +18,7 @@ export interface EventRecordedDto {
 const recordEventSchema = z.object({
   sessionId: z.string().trim().min(1).max(100),
   eventType: z.enum(eventTypes),
-  productId: z.coerce.number().int().positive().nullable().optional(),
+  productId: z.coerce.number().int().positive().max(MAX_INT4).nullable().optional(),
   metadata: z.record(z.unknown()).optional(),
 });
 

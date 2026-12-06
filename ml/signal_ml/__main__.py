@@ -4,8 +4,9 @@ Commands
   run                 train a new version, then evaluate it (basket completion)
   train               mine rules, train embeddings, store a new version's artefacts
   evaluate [VERSION]  basket completion on the held-out window vs the popularity baseline
-  review [VERSION] [--import]
-                      export a blind similar-product review sheet, or import the filled sheet
+  review [VERSION] [--import | --force]
+                      export a blind similar-product review sheet, or import the filled sheet;
+                      --force replaces a sheet that already holds judgements
   publish [VERSION]   check the acceptance criteria; mark the version published or rejected
   activate VERSION    serve this published version from the API
   deactivate          serve no learned model (API falls back to the placeholder)
@@ -34,7 +35,9 @@ def main(argv: list[str]) -> None:
         sub.add_parser(name).add_argument("version", nargs="?")
     review = sub.add_parser("review")
     review.add_argument("version", nargs="?")
-    review.add_argument("--import", dest="do_import", action="store_true")
+    mode = review.add_mutually_exclusive_group()
+    mode.add_argument("--import", dest="do_import", action="store_true")
+    mode.add_argument("--force", action="store_true")
     for name in ("activate", "delete"):
         sub.add_parser(name).add_argument("version")
     args = parser.parse_args(argv)
@@ -46,7 +49,10 @@ def main(argv: list[str]) -> None:
     elif args.command == "evaluate":
         pipeline.evaluate(args.version)
     elif args.command == "review":
-        (pipeline.review_import if args.do_import else pipeline.review_export)(args.version)
+        if args.do_import:
+            pipeline.review_import(args.version)
+        else:
+            pipeline.review_export(args.version, force=args.force)
     elif args.command == "publish":
         pipeline.publish(args.version)
     else:

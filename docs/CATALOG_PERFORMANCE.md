@@ -60,9 +60,11 @@ Run the read-only integration suite with the seeded database and API running:
 npm run test:catalog -w server
 ```
 
-The six tests cover both endpoints' page limits, adjacent-page ordering/uniqueness, counts,
-filters, invalid inputs, empty/out-of-range pages, recommendation priority, and Admin
-aggregates. A row-based oracle in the test reconciles historical line-item values and
+The tests cover both endpoints' page limits, adjacent-page ordering/uniqueness, counts,
+filters, invalid inputs, empty/out-of-range pages, recommendation priority, Admin
+aggregates, the order list's status filter, and requests that must be answered with 4xx
+(ids beyond the integer range, an unknown product in an event, a URL that cannot be decoded,
+an unsupported charset). A row-based oracle in the test reconciles historical line-item values and
 customer identities without adding that work back to the API. No products/orders are changed.
 Set `CATALOG_TEST_URL` to target a different local API; its database must match `DATABASE_URL`.
 
@@ -70,7 +72,11 @@ Set `CATALOG_TEST_URL` to target a different local API; its database must match 
 
 Summary, trend, category and product totals all exclude `canceled` and `unavailable` orders,
 the same non-sales statuses as the warehouse (`non_sales_statuses` in
-`warehouse/dbt/dbt_project.yml`). The dashboard still combines source currencies and displays dollar labels, and week-change
+`warehouse/dbt/dbt_project.yml`). Revenue is merchandise value on every panel: the summary,
+average order and daily trend sum `orders.subtotal`, which equals the line-item value the
+category and product panels use, and the revenue in the warehouse marts. Shipping
+(`orders.shipping_total`) is not counted as revenue. Recent orders without item lines show
+no amount. The dashboard still combines source currencies and displays dollar labels, and week-change
 percentages are demo values. The seven-day chart reflects the current date, so a dataset
 from 2016–2018 has no recent historical sales. Currency/status/date-aware reporting remains
 separate work. No seller, review, payment or geolocation application screens were added.

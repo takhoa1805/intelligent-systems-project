@@ -1,6 +1,7 @@
 import { ArrowUpRight, Plus, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import ProductVisual from './ProductVisual';
+import { money } from '../prototype/data';
 
 // Recommendation sources: prototype (association, semantic) and API (rule, category, similar, popular).
 const SOURCE_LABELS = { semantic: 'SIMILAR PRODUCT', similar: 'SIMILAR PRODUCT', category: 'OFTEN PAIRED CATEGORY', popular: 'POPULAR CHOICE' };
@@ -14,7 +15,9 @@ export default function ProductCard({ product, onAdd, featured = false, searchQu
       <h3><Link className="product-link" to={productUrl}>{product.name}</Link></h3>
       <p>{product.description}</p>
       {product.reason && <div className="recommendation-reason"><span>{SOURCE_LABELS[product.source] || "BOUGHT TOGETHER"}</span>{product.reason}</div>}
-      <div className="product-bottom"><strong>${Number(product.price).toFixed(0)}</strong><button onClick={() => onAdd(product)}>{featured ? <>Explore <ArrowUpRight size={16} /></> : <><Plus size={17} /> Add</>}</button></div>
+      <div className="product-bottom"><strong>{money(product.price)}</strong>{featured
+        ? <Link className="card-action" to={productUrl}>Explore <ArrowUpRight size={16} /></Link>
+        : <button onClick={() => onAdd(product)}><Plus size={17} /> Add</button>}</div>
     </div>
   </article>;
 }

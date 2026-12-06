@@ -5,6 +5,7 @@ metrics and files go to MLflow (experiment `signal-shop-recommender`).
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import json
 import random
@@ -26,6 +27,7 @@ HERE = Path(__file__).resolve().parent.parent
 CONFIG = HERE / "config" / "experiment.yml"
 REVIEWS = HERE / "reviews"
 EXPERIMENT = "signal-shop-recommender"
+ARTEFACT_TABLES = ("rec_rules", "rec_similar_products", "rec_popular", "rec_recommendations")
 
 
 def load_config(path: Path = CONFIG) -> dict:
@@ -51,29 +53,42 @@ def log(msg: str) -> None:
 def train(config_path: Path = CONFIG) -> str:
     cfg = load_config(config_path)
     mlflow.set_experiment(EXPERIMENT)
-    app, dw = connect("APP"), connect("DW")
+    app = connect("APP")
     app.autocommit = True
     vid, version = registry.create(app, cfg)
     log(f"Training {version}")
-    with mlflow.start_run(run_name=version) as run:
-        registry.update(app, vid, mlflow_run_id=run.info.run_id)
-        mlflow.set_tag("version", version)
-        mlflow.log_params(flatten(cfg))
-        mlflow.log_artifact(str(config_path))
-        try:
-            _train(app, dw, vid, version, cfg)
-        except BaseException as exc:
-            app.execute("delete from rec_recommendations where model_version_id = %s", [vid])
+    run_id = None
+    try:
+        with mlflow.start_run(run_name=version) as run:
+            run_id = run.info.run_id
+            registry.update(app, vid, mlflow_run_id=run_id)
+            mlflow.set_tag("version", version)
+            mlflow.log_params(flatten(cfg))
+            mlflow.log_artifact(str(config_path))
+            _train(app, vid, version, cfg)
+    except BaseException as exc:
+        # A failed version keeps none of its artefacts. `_train` commits them together with
+        # the change to `trained`, so these deletes find rows only when the failure came
+        # after that commit (closing the MLflow run).
+        with app.transaction():
+            for table in ARTEFACT_TABLES:
+                app.execute(f"delete from {table} where model_version_id = %s", [vid])
             registry.update(app, vid, status="failed", metrics={"error": str(exc)[:500]})
-            mlflow.set_tag("status", "failed")
-            raise
+        if run_id:
+            # The tracking server may be what failed; its tag must not hide the real error.
+            with contextlib.suppress(Exception):
+                mlflow.MlflowClient().set_tag(run_id, "status", "failed")
+        raise
     return version
 
 
-def _train(app, dw, vid: int, version: str, cfg: dict) -> None:
+def _train(app, vid: int, version: str, cfg: dict) -> None:
     timings = {}
     t = time.perf_counter()
-    ds = data.load(dw, cfg["dataset"]["test_from"], cfg["dataset"].get("test_to"))
+    # Closed straight after the read: an open transaction keeps its locks on the marts and
+    # makes a warehouse refresh wait until training ends.
+    with connect("DW") as dw:
+        ds = data.load(dw, cfg["dataset"]["test_from"], cfg["dataset"].get("test_to"))
     timings["load"] = time.perf_counter() - t
     registry.update(app, vid, dw_batch_id=ds.batch_id, dataset=ds.stats)
     mlflow.set_tag("dw_batch_id", ds.batch_id)
@@ -136,6 +151,9 @@ def _train(app, dw, vid: int, version: str, cfg: dict) -> None:
     pop_global, pop_category = popularity(product_counts, ds.products, cfg["popularity"])
     rec = Recommender(ds.products, product_rules, category_rules, neighbour_ids, n_score,
                       pop_global, pop_category, cfg["hybrid"])
+    # One transaction for the artefact rows, the training metrics and the change to `trained`.
+    # The MLflow copy is written before it commits, so a version is either stored and logged
+    # completely or, when anything here fails, not stored at all.
     with app.transaction():
         n = {}
         n["rules"] = copy_rows(app, "rec_rules", ["model_version_id", "level", "antecedent",
@@ -163,20 +181,28 @@ def _train(app, dw, vid: int, version: str, cfg: dict) -> None:
                                          ["model_version_id", "strategy", "product_id", "rank",
                                           "recommended_product_id", "score", "source", "reason"],
                                          rec.rows(vid))
-        registry.update(app, vid, status="trained")
-    timings["publish_rows"] = time.perf_counter() - t
-    anchors = len(ids)
-    hybrid_metrics = {f"anchors_with_{k}": round(v / anchors, 4) for k, v in rec.coverage.items()}
+        timings["publish_rows"] = time.perf_counter() - t
+        anchors = len(ids)
+        hybrid_metrics = {f"anchors_with_{k}": round(v / anchors, 4)
+                          for k, v in rec.coverage.items()}
+        train_metrics = {"arm": arm_metrics, "embeddings": emb_metrics, "hybrid": hybrid_metrics,
+                         "rows": n, "seconds": {k: round(v, 2) for k, v in timings.items()}}
+        registry.update(app, vid, status="trained", metrics={"training": train_metrics})
+        _log_training(ds, product_rules, category_rules, model, n_index, train_metrics,
+                      e["algorithm"])
     log(f"Stored {n['recommendations']:,} recommendation rows, {n['rules']:,} rules, "
         f"{n['similar']:,} neighbours")
+    log(f"{version} trained")
 
-    train_metrics = {"arm": arm_metrics, "embeddings": emb_metrics, "hybrid": hybrid_metrics,
-                     "rows": n, "seconds": {k: round(v, 2) for k, v in timings.items()}}
-    registry.update(app, vid, metrics={"training": train_metrics})
-    mlflow.log_metrics({k: float(v) for k, v in flatten(train_metrics).items()
+
+def _log_training(ds: data.Dataset, product_rules: pd.DataFrame, category_rules: pd.DataFrame,
+                  model, neighbour_index: np.ndarray, metrics: dict, algorithm: str) -> None:
+    """Training metrics and artefact files of the active MLflow run."""
+    mlflow.log_metrics({k: float(v) for k, v in flatten(metrics).items()
                         if isinstance(v, (int, float)) and not isinstance(v, bool)})
-    mlflow.log_param("arm.apriori_fpgrowth_identical", check.get("identical"))
-
+    mlflow.log_param("arm.apriori_fpgrowth_identical",
+                     metrics["arm"]["apriori_fpgrowth_identical"])
+    ids = ds.products.product_id.to_numpy()
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         product_rules.head(5000).to_csv(tmp / "product_rules.csv", index=False)
@@ -185,27 +211,27 @@ def _train(app, dw, vid: int, version: str, cfg: dict) -> None:
             antecedent=category_rules.antecedent.map(lambda a: [names[c] for c in a]),
             consequent=category_rules.consequent.map(names.get)).to_csv(
                 tmp / "category_rules.csv", index=False)
-        model.save(str(tmp / f"{e['algorithm']}.model"))
+        model.save(str(tmp / f"{algorithm}.model"))
         sample = [(int(ids[i]), ds.products.product_name.iat[i],
-                   [ds.products.product_name.iat[j] for j in n_index[i, :5]])
+                   [ds.products.product_name.iat[j] for j in neighbour_index[i, :5]])
                   for i in range(0, len(ids), max(1, len(ids) // 25))]
         (tmp / "neighbour_sample.json").write_text(json.dumps(sample, indent=2))
         (tmp / "dataset.json").write_text(json.dumps(ds.stats, indent=2, default=str))
         mlflow.log_artifacts(str(tmp), "training")
     mlflow.set_tag("status", "trained")
-    log(f"{version} trained")
 
 
 # --------------------------------------------------------------------------- evaluate
 def evaluate(version: str | None = None) -> dict:
-    app, dw = connect("APP"), connect("DW")
+    app = connect("APP")
     app.autocommit = True
     v = registry.get(app, version)
     if v["status"] not in ("trained", "evaluated"):
         raise SystemExit(f"{v['version']} is {v['status']}; only trained versions can be evaluated.")
     cfg = v["params"]
     k = cfg["evaluation"]["k"]
-    ds = data.load(dw, cfg["dataset"]["test_from"], cfg["dataset"].get("test_to"))
+    with connect("DW") as dw:
+        ds = data.load(dw, cfg["dataset"]["test_from"], cfg["dataset"].get("test_to"))
     if ds.batch_id != v["dw_batch_id"]:
         log(f"Note: warehouse is at batch {ds.batch_id}; {v['version']} was trained on "
             f"batch {v['dw_batch_id']}. The held-out window is the same date range.")
@@ -275,9 +301,26 @@ def evaluate(version: str | None = None) -> dict:
 
 
 # --------------------------------------------------------------------------- review
-def review_export(version: str | None = None) -> Path:
+def filled_judgements(sheet: Path) -> int:
+    """Rows of a review sheet whose judgement cell (the last column) has been filled in."""
+    if not sheet.exists():
+        return 0
+    with sheet.open(newline="") as f:
+        return sum(1 for row in list(csv.reader(f))[1:] if row and row[-1].strip())
+
+
+def review_export(version: str | None = None, force: bool = False) -> Path:
     app = connect("APP")
     v = registry.get(app, version)
+    # Export and import differ by one flag. An export run by mistake must not erase the
+    # judgements somebody has already typed into the sheet.
+    existing = REVIEWS / f"{v['version']}-review.csv"
+    done = filled_judgements(existing)
+    if done and not force:
+        raise SystemExit(
+            f"ml/reviews/{existing.name} already holds {done} judgements; exporting again would "
+            "erase them.\nImport them with `npm run ml:review -- --import`, or write a new "
+            "empty sheet with `npm run ml:review -- --force`.")
     cfg = v["params"]["review"]
     vid = v["id"]
     anchors = [r[0] for r in app.execute(

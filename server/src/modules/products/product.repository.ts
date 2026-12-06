@@ -1,7 +1,7 @@
 import { db } from '../../config/database.js';
 import { toProductDto } from '../../shared/mappers/product.mapper.js';
 import type { Prisma } from '@prisma/client';
-import type { ProductCreateRecord, ProductDto, ProductFilterDto, ProductPageDto, ProductWriteDto } from './product.dto.js';
+import type { ProductCreateRecord, ProductDto, ProductFilterDto, ProductPageDto, ProductUpdateDto } from './product.dto.js';
 
 const withCategory = { category: true };
 
@@ -68,14 +68,15 @@ export async function insertProduct(product: ProductCreateRecord): Promise<Produ
   return toProductDto(created);
 }
 
-export async function updateProduct(id: number, product: ProductWriteDto): Promise<ProductDto | null> {
+export async function updateProduct(id: number, product: ProductUpdateDto): Promise<ProductDto | null> {
   const result = await db.product.updateMany({
     where: { id, active: true },
     data: {
       name: product.name,
       description: product.description,
       price: product.price,
-      stock: product.stock,
+      // Without `stock` in the request the stored stock stays as it is.
+      ...(product.stock === undefined ? {} : { stock: product.stock }),
       categoryId: product.categoryId,
       tags: product.tags,
       accent: product.accent,

@@ -35,19 +35,21 @@ export async function getOverview(): Promise<AdminOverviewDto> {
 
   // Aggregate inside PostgreSQL: no full order/customer/item arrays cross into Node.
   // Numeric SQL results are text so Decimal/BigInt never escape into the JSON API.
-  // All four sales aggregates use the same order population.
+  // All four sales aggregates use the same order population and the same revenue basis:
+  // merchandise value (orders.subtotal = sum of quantity * unit price), without shipping.
+  // The warehouse marts report revenue on this basis too (freight is a separate column).
   const nonSales = Prisma.join(NON_SALES_STATUSES);
   const [summaries, daily, categories, topProducts, recentOrders] = await Promise.all([
     db.$queryRaw<NumericSummary[]>`
-      SELECT COALESCE(SUM(total), 0)::text AS revenue,
+      SELECT COALESCE(SUM(subtotal), 0)::text AS revenue,
              COUNT(*)::text AS orders,
              COUNT(DISTINCT COALESCE('id:' || customer_id, 'email:' || customer_email))::text AS customers,
-             COALESCE(AVG(total), 0)::text AS average_order
+             COALESCE(AVG(subtotal), 0)::text AS average_order
       FROM orders WHERE status NOT IN (${nonSales})
     `,
     db.$queryRaw<DailyRevenue[]>`
       SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
-             COALESCE(SUM(total), 0)::text AS revenue
+             COALESCE(SUM(subtotal), 0)::text AS revenue
       FROM orders
       WHERE status NOT IN (${nonSales}) AND created_at >= ${firstDay} AND created_at < ${nextDay}
       GROUP BY 1
@@ -100,7 +102,8 @@ export async function getOverview(): Promise<AdminOverviewDto> {
     topProducts: topProducts.map((row) => ({ name: row.name, units: Number(row.units), revenue: Number(row.revenue) })),
     recentOrders: recentOrders.map((order) => ({
       order_number: order.orderNumber, customer_name: order.customerName,
-      total: Number(order.total), status: order.status, created_at: order.createdAt,
+      // Imported orders without item lines have no total; null is not the same as 0.
+      total: order.total == null ? null : Number(order.total), status: order.status, created_at: order.createdAt,
     })),
   };
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { parseDto } from '../../shared/dto/validation.js';
+import { MAX_INT4, parseDto } from '../../shared/dto/validation.js';
 
 export interface CustomerDto {
   name: string;
@@ -37,8 +37,8 @@ const createOrderSchema = z.object({
     email: z.string().trim().email().max(160),
   }),
   items: z.array(z.object({
-    productId: z.coerce.number().int().positive(),
-    quantity: z.coerce.number().int().positive(),
+    productId: z.coerce.number().int().positive().max(MAX_INT4),
+    quantity: z.coerce.number().int().positive().max(MAX_INT4),
   })).min(1),
 });
 

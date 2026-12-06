@@ -1,10 +1,11 @@
-import { Prisma } from '@prisma/client';
 import * as repository from './product.repository.js';
+import { isForeignKeyViolation } from '../../config/database.js';
 import { AppError } from '../../shared/AppError.js';
 import { createUniqueSlug } from '../../shared/slug.js';
 import {
   parseProductFilters,
   parseProductId,
+  parseProductUpdateDto,
   parseProductWriteDto,
   type ProductDto,
   type ProductPageDto,
@@ -36,7 +37,7 @@ async function rejectUnknownCategory<T>(write: Promise<T>): Promise<T> {
   try {
     return await write;
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+    if (isForeignKeyViolation(error)) {
       throw new AppError('categoryId: category does not exist', 400);
     }
     throw error;
@@ -50,7 +51,7 @@ export function createProduct(input: unknown): Promise<ProductDto> {
 
 export async function updateProduct(id: unknown, input: unknown): Promise<ProductDto> {
   const productId = parseProductId(id);
-  const updated = await rejectUnknownCategory(repository.updateProduct(productId, normalizeProduct(input)));
+  const updated = await rejectUnknownCategory(repository.updateProduct(productId, parseProductUpdateDto(input)));
   if (!updated) throw new AppError('Product not found', 404);
   return updated;
 }

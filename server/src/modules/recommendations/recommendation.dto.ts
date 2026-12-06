@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { parseDto } from '../../shared/dto/validation.js';
+import { MAX_INT4, parseDto } from '../../shared/dto/validation.js';
 import type { ProductDto } from '../products/product.dto.js';
 
 export const RECOMMENDATION_STRATEGIES = ['hybrid', 'rules', 'similar'] as const;
@@ -44,7 +44,7 @@ export function parseRecommendationQuery(query: RecommendationQueryDto): {
   strategy: RecommendationStrategy;
 } {
   const schema = z.object({
-    productId: z.coerce.number().int().nonnegative().optional(),
+    productId: z.coerce.number().int().nonnegative().max(MAX_INT4).optional(),
     limit: z.coerce.number().int().min(1).max(12).optional(),
     strategy: z.enum(RECOMMENDATION_STRATEGIES).optional(),
   });

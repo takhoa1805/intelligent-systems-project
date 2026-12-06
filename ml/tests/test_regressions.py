@@ -5,11 +5,13 @@ Run:  npm run ml:test
 """
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
 import pandas as pd
 
-from signal_ml import arm, data, embeddings
+from signal_ml import arm, data, embeddings, pipeline
 
 
 class Tokenise(unittest.TestCase):
@@ -68,6 +70,27 @@ class MinimumCount(unittest.TestCase):
             with self.subTest(n=n):
                 self.assertEqual(arm.frequent_itemsets(baskets, m, 3), expected)
                 self.assertEqual(arm.frequent_itemsets(baskets, m, 3, "apriori"), expected)
+
+
+class ReviewSheet(unittest.TestCase):
+    header = "anchor_id,anchor_product,candidate_id,candidate_product,relevant (1 = suitable alternative, 0 = not)\n"
+
+    def count(self, body: str | None) -> int:
+        with tempfile.TemporaryDirectory() as tmp:
+            sheet = Path(tmp) / "hybrid-v1-review.csv"
+            if body is not None:
+                sheet.write_text(self.header + body)
+            return pipeline.filled_judgements(sheet)
+
+    def test_missing_or_untouched_sheet_has_no_judgements(self):
+        # Exporting again is harmless in both cases, so it needs no --force.
+        self.assertEqual(self.count(None), 0)
+        self.assertEqual(self.count('1,"Lamp, brass [Home]",2,Shade [Home],\n1,Lamp [Home],3,Bulb [Home],\n'), 0)
+
+    def test_filled_cells_are_counted(self):
+        # `review` without `--import` used to overwrite these with an empty sheet.
+        self.assertEqual(self.count('1,"Lamp, brass [Home]",2,Shade [Home],1\n1,Lamp [Home],3,Bulb [Home],\n'
+                                    '1,Lamp [Home],4,Cable [Home],0\n'), 2)
 
 
 if __name__ == "__main__":

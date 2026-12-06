@@ -1,21 +1,28 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, ChevronRight, Minus, Plus, ShoppingBag, X } from 'lucide-react';
 import { api } from '../api';
 import ProductVisual from './ProductVisual';
 import CartRecommendations from './CartRecommendations';
+import { money } from '../prototype/data';
 
-export default function CartDrawer({ open, onClose, cart, products, recommendationAnchor, addToCart, updateQuantity, clearCart, offline }) {
+export default function CartDrawer({ open, onClose, cart, products, recommendationAnchor, addToCart, updateQuantity, clearCart, offline, notice = '' }) {
   const [stage, setStage] = useState('cart');
   const [form, setForm] = useState({ name: '', email: '' });
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
   const total = cart.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  const [submitting, setSubmitting] = useState(false);
+  // Set at once, not on the next render: a double click sends two submit events in a row.
+  const pending = useRef(false);
   const checkout = async (e) => {
-    e.preventDefault(); setError('');
+    e.preventDefault();
+    if (pending.current) return;
+    pending.current = true; setSubmitting(true); setError('');
     try {
       const result = offline ? { order_number: `DEMO-${Date.now().toString().slice(-5)}`, total } : await api.checkout({ customer: form, items: cart.map((i) => ({ productId: i.id, quantity: i.quantity })) });
       setOrder(result); clearCart(); setStage('done');
     } catch (err) { setError(err.message); }
+    finally { pending.current = false; setSubmitting(false); }
   };
   const close = () => { onClose(); setTimeout(() => { setStage('cart'); setOrder(null); setError(''); }, 250); };
 
@@ -26,10 +33,11 @@ export default function CartDrawer({ open, onClose, cart, products, recommendati
       {stage === 'cart' && <>
         <div className="cart-list">
           {!cart.length && <div className="empty-state"><ShoppingBag size={42} /><h3>Your bag is taking a break.</h3><p>Add something useful and it will show up here.</p></div>}
-          {cart.map((item) => <div className="cart-item" key={item.id}><ProductVisual product={item} /><div><h4>{item.name}</h4><p>${Number(item.price).toFixed(0)}</p><div className="quantity"><button aria-label={`Decrease ${item.name} quantity`} onClick={() => updateQuantity(item.id, item.quantity - 1)}><Minus size={13} /></button><span>{item.quantity}</span><button aria-label={`Increase ${item.name} quantity`} onClick={() => updateQuantity(item.id, item.quantity + 1)}><Plus size={13} /></button></div></div><strong>${(item.price * item.quantity).toFixed(0)}</strong></div>)}
+          {notice && <p className="cart-notice" role="status">{notice}</p>}
+          {cart.map((item) => <div className="cart-item" key={item.id}><ProductVisual product={item} /><div><h4>{item.name}</h4><p>{money(item.price)}</p><div className="quantity"><button aria-label={`Decrease ${item.name} quantity`} onClick={() => updateQuantity(item.id, item.quantity - 1)}><Minus size={13} /></button><span>{item.quantity}</span><button aria-label={`Increase ${item.name} quantity`} disabled={item.stock != null && item.quantity >= item.stock} onClick={() => updateQuantity(item.id, item.quantity + 1)}><Plus size={13} /></button></div></div><strong>{money(item.price * item.quantity)}</strong></div>)}
           {!!cart.length && <CartRecommendations anchorProductId={recommendationAnchor} cart={cart} products={products} addToCart={addToCart} offline={offline} />}
         </div>
-        {!!cart.length && <div className="drawer-foot"><div className="total-row"><span>Subtotal</span><strong>${total.toFixed(2)}</strong></div><p>Shipping and tax calculated at the next step.</p><button className="primary wide" onClick={() => setStage('checkout')}>Continue to checkout <ChevronRight size={18} /></button></div>}
+        {!!cart.length && <div className="drawer-foot"><div className="total-row"><span>Subtotal</span><strong>{money(total)}</strong></div><p>Shipping and tax calculated at the next step.</p><button className="primary wide" onClick={() => setStage('checkout')}>Continue to checkout <ChevronRight size={18} /></button></div>}
       </>}
       {stage === 'checkout' && <form className="checkout-form" onSubmit={checkout}>
         <button type="button" className="text-button" onClick={() => setStage('cart')}>← Back to bag</button>
@@ -38,10 +46,10 @@ export default function CartDrawer({ open, onClose, cart, products, recommendati
         <CartRecommendations anchorProductId={recommendationAnchor} cart={cart} products={products} addToCart={addToCart} offline={offline} />
         <div className="checkout-note"><strong>Demo checkout</strong><span>{offline ? 'Preview only. No payment is collected and this sample order is not saved.' : 'No payment details are collected. Submitting creates a sample order for analytics.'}</span></div>
         {error && <p className="form-error">{error}</p>}
-        <div className="total-row"><span>Total</span><strong>${total.toFixed(2)}</strong></div>
-        <button className="primary wide">Place demo order <ChevronRight size={18} /></button>
+        <div className="total-row"><span>Total</span><strong>{money(total)}</strong></div>
+        <button className="primary wide" disabled={submitting}>{submitting ? 'Placing order…' : <>Place demo order <ChevronRight size={18} /></>}</button>
       </form>}
-      {stage === 'done' && <div className="success-state"><span><Check size={30} /></span><h2>Nice choice.</h2><p>Your demo order <strong>{order?.order_number}</strong> is confirmed.</p><strong className="confirmation-total">${Number(order?.total || 0).toFixed(2)}</strong><p>{offline ? 'This is a preview confirmation. Stored orders and sales totals are unchanged.' : 'It now contributes to the admin analytics and future recommendation dataset.'}</p><button className="primary" onClick={close}>Keep exploring</button></div>}
+      {stage === 'done' && <div className="success-state"><span><Check size={30} /></span><h2>Nice choice.</h2><p>Your demo order <strong>{order?.order_number}</strong> is confirmed.</p><strong className="confirmation-total">{money(Number(order?.total || 0))}</strong><p>{offline ? 'This is a preview confirmation. Stored orders and sales totals are unchanged.' : 'It now contributes to the admin analytics and future recommendation dataset.'}</p><button className="primary" onClick={close}>Keep exploring</button></div>}
     </aside>
   </div>;
 }

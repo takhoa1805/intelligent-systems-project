@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { parseDto } from '../../shared/dto/validation.js';
+import { MAX_INT4, MAX_MONEY, parseDto } from '../../shared/dto/validation.js';
 
 export interface ProductDto {
   id: number;
@@ -31,6 +31,9 @@ export interface ProductWriteDto {
   accent: string;
   featured: boolean;
 }
+
+/** An update may leave `stock` out; the stored stock then stays as it is. */
+export type ProductUpdateDto = Omit<ProductWriteDto, 'stock'> & { stock?: number | undefined };
 
 export interface ProductCreateRecord extends ProductWriteDto {
   slug: string;
@@ -69,9 +72,9 @@ export interface IdParamsDto {
 const productWriteSchema = z.object({
   name: z.string().trim().min(1).max(160),
   description: z.string().trim().min(1),
-  price: z.coerce.number().positive(),
-  stock: z.coerce.number().int().nonnegative(),
-  categoryId: z.coerce.number().int().positive(),
+  price: z.coerce.number().positive().max(MAX_MONEY),
+  stock: z.coerce.number().int().nonnegative().max(MAX_INT4),
+  categoryId: z.coerce.number().int().positive().max(MAX_INT4),
   tags: z.array(z.string().trim().min(1)),
   accent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   featured: z.boolean(),
@@ -81,8 +84,16 @@ export function parseProductWriteDto(input: unknown): ProductWriteDto {
   return parseDto(productWriteSchema, input);
 }
 
+// Checkouts change stock while an edit form is open. A form that did not touch the stock
+// field leaves it out, so saving the form cannot put back an older stock figure.
+const productUpdateSchema = productWriteSchema.extend({ stock: productWriteSchema.shape.stock.optional() });
+
+export function parseProductUpdateDto(input: unknown): ProductUpdateDto {
+  return parseDto(productUpdateSchema, input);
+}
+
 export function parseProductId(value: unknown): number {
-  return parseDto(z.coerce.number().int().positive(), value);
+  return parseDto(z.coerce.number().int().positive().max(MAX_INT4), value);
 }
 
 const productFilterSchema = z.object({

@@ -1,4 +1,5 @@
 export interface AdminSummaryDto {
+  /** Merchandise value of sales orders, without shipping. */
   revenue: number;
   orders: number;
   customers: number;
@@ -11,7 +12,7 @@ export interface ProductPerformanceDto { name: string; units: number; revenue: n
 export interface RecentOrderDto {
   order_number: string;
   customer_name: string;
-  total: number;
+  total: number | null;
   status: string;
   created_at: Date;
 }

@@ -2,7 +2,7 @@ import { Plus, Sparkles } from 'lucide-react';
 import ProductVisual from './ProductVisual';
 import useApi from '../hooks/useApi';
 import { api } from '../api';
-import { recommendationsFor } from '../prototype/data';
+import { money, recommendationsFor } from '../prototype/data';
 
 export default function CartRecommendations({ cart, products, addToCart, anchorProductId, offline = true }) {
   // The most recently added product is the context; fall back to the last cart line.
@@ -22,5 +22,5 @@ export default function CartRecommendations({ cart, products, addToCart, anchorP
     caption = live.data?.model || '';
   }
   if (!recommendations.length) return null;
-  return <section className="cart-recommendations"><div className="cart-rec-heading"><span><Sparkles size={14} /> COMPLETE YOUR BASKET</span><small>{caption}</small></div><div className="cart-rec-list">{recommendations.map((product) => <article key={product.id}><ProductVisual product={product} /><div><strong>{product.name}</strong><small>{product.reason}</small><small>${Number(product.price).toFixed(0)}</small></div><button type="button" aria-label={`Add ${product.name}`} onClick={() => addToCart(product, 'cart_recommendation')}><Plus size={16} /></button></article>)}</div></section>;
+  return <section className="cart-recommendations"><div className="cart-rec-heading"><span><Sparkles size={14} /> COMPLETE YOUR BASKET</span><small>{caption}</small></div><div className="cart-rec-list">{recommendations.map((product) => <article key={product.id}><ProductVisual product={product} /><div><strong>{product.name}</strong><small>{product.reason}</small><small>{money(product.price)}</small></div><button type="button" aria-label={`Add ${product.name}`} onClick={() => addToCart(product, 'cart_recommendation')}><Plus size={16} /></button></article>)}</div></section>;
 }

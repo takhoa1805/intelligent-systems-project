@@ -5,9 +5,12 @@ import { parseDto } from '../../shared/dto/validation.js';
 import { AppError } from '../../shared/AppError.js';
 import type { Prisma } from '@prisma/client';
 
+// Every status stored in orders.status: 'paid' for storefront checkouts, the rest from Olist.
+export const ORDER_STATUSES = ['paid', 'delivered', 'shipped', 'canceled', 'unavailable', 'invoiced', 'processing', 'created', 'approved'] as const;
+
 const orderQuery = z.object({
   search: z.string().trim().max(200).default(''),
-  status: z.enum(['all', 'paid', 'delivered', 'shipped', 'canceled']).default('all'),
+  status: z.enum(['all', ...ORDER_STATUSES]).default('all'),
   page: z.coerce.number().int().min(1).max(100000).default(1),
   pageSize: z.coerce.number().int().min(1).max(60).default(8),
 });
