@@ -1,8 +1,10 @@
 % =====================================================================
-%  Requirements Specification -- Recommender-enabled e-commerce platform
-%  Stakeholders, Functional Requirements and Use-Case Model
+%  Laboratory Project Report -- Recommender-enabled e-commerce platform
+%  Problem statement, requirements, use-case model, dataset, prototype,
+%  implementation, results and evaluation
 %  Course: Intelligent Systems (CO5119) -- HCMUT
-%  Compile: pdflatex main.tex  (run twice for TOC / cross-references)
+%  Compile: pdflatex main.tex  (run twice for TOC / cross-references),
+%           or: tectonic main.tex
 % =====================================================================
 \documentclass[a4paper,12pt]{article}
 
@@ -35,13 +37,16 @@
 \usepackage[table]{xcolor}
 \usepackage{caption}
 \usepackage{float}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
 \captionsetup{font=small,labelfont=bf}
 
 % ---------- Header / footer ----------
 \usepackage{fancyhdr}
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small Requirements Specification}
+\fancyhead[L]{\small Laboratory Project Report}
 \fancyhead[R]{\small Intelligent Systems (CO5119)}
 \fancyfoot[C]{\small Page \thepage\ of \pageref{LastPage}}
 \setlength{\headheight}{16pt}
@@ -51,9 +56,9 @@
 % ---------- Hyperlinks ----------
 \usepackage[hidelinks]{hyperref}
 \hypersetup{
-  pdftitle={Requirements Specification -- Recommender-enabled e-commerce platform},
-  pdfsubject={Stakeholders, Functional Requirements, Use-Case Model},
-  pdfkeywords={association rule mining, word embedding, recommender system, requirements}
+  pdftitle={Laboratory Project Report -- Recommender-enabled e-commerce platform},
+  pdfsubject={Problem statement, requirements, dataset, implementation, results and evaluation},
+  pdfkeywords={association rule mining, word embedding, recommender system, data warehouse}
 }
 
 % ---------- Helpers ----------
@@ -62,6 +67,7 @@
 \definecolor{tableborder}{HTML}{808080}
 \newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
 \newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\RaggedLeft\arraybackslash}p{#1}}
 \newlength{\tablecontentwidth}
 \setlength{\tablecontentwidth}{\dimexpr\textwidth-8\tabcolsep-5\arrayrulewidth\relax}
 \newcommand{\tablestyle}{%
@@ -79,9 +85,12 @@
 
 % Preserve the original assets in project builds. Standalone previews that cannot
 % read companion files display an explicit placeholder instead of failing.
+% An image is looked up next to main.tex first and then in figures/.
 \newcommand{\reportimage}[4][]{%
   \IfFileExists{#2}{%
     \includegraphics[#1]{#2}%
+  }{\IfFileExists{figures/#2}{%
+    \includegraphics[#1]{figures/#2}%
   }{%
     \PackageWarningNoLine{report}{Image #2 unavailable in this compiler}%
     \begingroup
@@ -93,7 +102,7 @@
       Compile with the accompanying image files to display the original.%
     }}%
     \endgroup
-  }%
+  }}%
 }
 
 % =====================================================================
@@ -113,7 +122,7 @@
   \reportimage[width=0.24\textwidth]{hcmut.png}{0.24\textwidth}{0.24\textwidth}
   \par\vspace{0.4cm}
 
-  {\LARGE\bfseries REQUIREMENTS SPECIFICATION\par}
+  {\LARGE\bfseries LABORATORY PROJECT REPORT\par}
   \vspace{0.6cm}
   {\large\bfseries SUBJECT: INTELLIGENT SYSTEMS (CO5119)\par}
   \vspace{0.6cm}
@@ -139,7 +148,7 @@
   }
 
   \vfill
-  {\large Ho Chi Minh City, 10/2026\par}
+  {\large Ho Chi Minh City, 12/2026\par}
 \end{titlepage}
 \pagenumbering{roman}
 \hypersetup{pageanchor=true}
@@ -160,40 +169,149 @@
 \section*{Scope of this document}
 \addcontentsline{toc}{section}{Scope of this document}
 
-This document specifies the requirements of a recommender-enabled electronic e-commerce platform developed as
-the laboratory platform for the course topics \emph{Association Rules Mining}, \emph{Recommender
-Systems} and \emph{Word Embedding}. The e-commerce platform, the administration dashboard and the data layer
+This report documents \emph{Signal Shop}, a recommender-enabled e-commerce platform developed as
+the laboratory project for the course topics \emph{Association Rules Mining}, \emph{Recommender
+Systems} and \emph{Word Embedding}. The storefront, the administration dashboard and the data layer
 constitute the operational part of the system. The intelligent component, a hybrid recommender that
 combines association rules learned from purchase transactions with semantic similarity learned from
-product descriptions, constitutes the research part, together with the data-warehouse pipeline that
+product text, constitutes the research part, together with the data-warehouse pipeline that
 prepares the training data on which the recommender depends.
 
-The specification answers three questions: \emph{who} interacts with the system, \emph{what} the
-system must do for them, and \emph{how} these capabilities are organised into use cases.
+The report has two parts. The first part is the specification that was agreed before development.
+Section~\ref{sec:problem} states the problem and the objectives.
 Section~\ref{sec:stakeholders} describes the role and benefits of each stakeholder group.
 Section~\ref{sec:fr} lists the functional requirements with their priority, including the
 requirements of the data-warehouse pipeline that supplies training data to the models.
-Section~\ref{sec:usecase} presents the general use-case model, the use-case catalogue and the main
-flows of the central use cases. Section~\ref{sec:traceability} provides the requirement-to-use-case
-traceability mapping in Table~\ref{tab:traceability}, covering both requirements and catalogue
-entries. Section~\ref{sec:dataset} introduces the selected dataset,
-describes its files and fields, and presents the adapted high-level operational data model.
-Section~\ref{sec:prototype} presents the interactive prototype and interface mockups,
-distinguishing demonstrated user interactions from the remaining analytical implementation.
-Detailed warehouse schemas,
-programming interfaces and deployment procedures are documented separately in the project's
-architecture description. Warehouse-schema design and ETL authoring are project responsibilities
-carried out through external scripts and notebooks; the functional requirements describe execution
-of the resulting pipeline and the recommendation workflow supported by the system.
+Section~\ref{sec:usecase} presents the general use-case model, the use-case catalogue, the main
+flows of the central use cases and the requirement-to-use-case traceability
+(Table~\ref{tab:traceability}). Section~\ref{sec:dataset} introduces the selected dataset,
+describes its files and fields, and presents the adapted operational data model.
+Section~\ref{sec:prototype} presents the interactive prototype and interface mockups.
 
-For this project, the model-development data consists of completed purchase transactions and
-available product text. Orders retain their items, quantities, purchase-time prices, timestamps and
-status; the catalogue retains product identifiers, categories and available names, descriptions and
-tags. Versioned datasets, training parameters, model artefacts and offline evaluation results make
-experiments repeatable. The current cart supplies recommendation context, but historical product
-views, clicks, cart actions and recommendation impressions are outside the recording scope.
+The second part describes the system that was built and what it produced.
+Section~\ref{sec:implementation} explains the architecture, the data import, the warehouse, the
+recommender pipeline, the serving path, the tests and the source-code layout.
+Section~\ref{sec:results} reports the mined rules, the embedding model and the offline evaluation,
+analyses them and lists the limitations. Section~\ref{sec:conclusion} concludes.
+
+The requirements, use cases and main flows of Sections~\ref{sec:stakeholders}
+to~\ref{sec:usecase} are kept as they were specified. Where the built system differs from them, the
+difference is recorded in Table~\ref{tab:coverage} and is not written back into the requirement.
+Detailed schemas, programming interfaces and run instructions are kept in the project repository
+(\code{README.md} and the \code{docs} folder).
+
+The model-development data consists of completed purchase transactions and product text. Orders
+retain their items, quantities, purchase-time prices, timestamps and status; the catalogue retains
+product identifiers, categories, names, descriptions and tags. Every model version records the
+warehouse load it was trained on, its training parameters, its artefacts and its offline evaluation
+results, which makes experiments repeatable. The current cart supplies recommendation context, but
+product views, clicks, cart actions and recommendation impressions are not recorded.
 Purchases are retained as transactions without attribution to recommendations. Dataset refresh and
 model improvement are initiated manually by the data scientist.
+
+% ---------------------------------------------------------------------
+\clearpage
+\section{Problem Statement}
+\label{sec:problem}
+
+\subsection{Context and problem}
+
+A buyer in an online store sees only a small part of the catalogue before deciding. The store built
+in this project lists 32,960 products in 79 categories, so a buyer who opens one product page has no
+practical way to find out which other products are usually bought with it, or which products could
+replace it. Curating such pairs by hand does not scale to a catalogue of this size and does not
+follow changes in what customers buy.
+
+The problem addressed by the project is therefore the following. \emph{Given one product that a
+buyer is viewing or has just added to the cart, produce a short ranked list of other products on
+sale that the buyer is likely to want together with it or instead of it, and give a readable reason
+for each suggestion.} The store has no user accounts, so the recommender is item-based: its context
+is a product, not a customer profile.
+
+\subsection{Approach}
+
+Two kinds of evidence are available in a store's own data, and each of them corresponds to one
+course topic.
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Purchase transactions.} Association Rule Mining~\cite{agrawal1994,han2000} finds
+  products that occur in the same orders. A rule such as ``USB hub $\Rightarrow$ laptop stand''
+  describes \emph{complementary} products, and its support, confidence and lift can be shown to
+  the buyer as the reason. This evidence exists only for products that have been bought together
+  with other products. In the selected dataset only 3.3\% of the purchase baskets contain more than
+  one product (Section~\ref{sec:results-dataset}), so rules alone reach a very small part of the
+  catalogue.
+  \item \textbf{Product text.} Word embeddings~\cite{mikolov2013,bojanowski2017} turn the name,
+  description, category and tags of a product into a vector. Products whose vectors are close are
+  \emph{similar} products, that is, possible substitutes. Every product has text, so every product
+  has neighbours, but closeness in text does not show that two products are bought together.
+\end{itemize}
+
+The project combines the two into a \emph{hybrid} recommender~\cite{ricci2015}: candidates from
+association rules and candidates from embedding neighbours are merged into one ranked list, and
+popular products fill the positions that neither source can fill. The rule-only and the
+embedding-only lists remain available separately, so that the contribution of each technique can be
+measured.
+
+\subsection{Inputs and outputs}
+
+Table~\ref{tab:problem-io} summarises what the recommender reads and what it produces.
+
+\begin{table}[H]
+  \centering
+  \caption{Inputs and outputs of the recommender.}
+  \label{tab:problem-io}
+  \tablestyle
+  \begin{tabularx}{\textwidth}{|L{2.0cm}|L{4.2cm}|>{\RaggedRight\arraybackslash}X|}
+    \hline
+    \rowcolor{headbg}
+    \textbf{Kind} & \textbf{Item} & \textbf{Content} \\\hline
+    Input & Purchase baskets & The distinct products of each completed order, with the purchase
+      time; read from the data warehouse. \\\hline
+    Input & Product text & Name, description, category and tags of every product; read from the
+      data warehouse. \\\hline
+    Input & Experiment configuration & Mining thresholds, embedding parameters, fusion weights,
+      the dates of the chronological split and the acceptance criteria. \\\hline
+    Output & Association rules & Product-level and category-level rules with their basket count,
+      support, confidence and lift. \\\hline
+    Output & Similar products & The 20 nearest neighbours of every product with their cosine
+      similarity. \\\hline
+    Output & Recommendation lists & For every product on sale and each strategy (hybrid, rules
+      only, similar only): 12 ranked products, each with a score, its source and a reason. \\\hline
+    Output & Model version record & Parameters, source warehouse load, dataset statistics,
+      evaluation results and life-cycle status of the version. \\\hline
+  \end{tabularx}
+\end{table}
+
+\subsection{Objectives and success criteria}
+
+\begin{enumerate}[leftmargin=*]
+  \item Build a working store (catalogue, cart, checkout and administration dashboard) that records
+  purchases as orders and line items, so that the system produces the kind of data it learns from.
+  \item Consolidate orders and catalogue data in a data warehouse whose structures serve rule
+  mining, text modelling and sales reporting~\cite{kimball2013}.
+  \item Mine association rules, train word embeddings, and combine both with a popularity fallback
+  into explained recommendation lists that the storefront can serve.
+  \item Evaluate the rule-only, embedding-only and hybrid lists offline against a popularity
+  baseline, on purchases made after the training period, and review similar products manually.
+  \item Keep every experiment reproducible through versioned artefacts, recorded parameters and
+  data lineage, with an explicit decision about which version is served.
+\end{enumerate}
+
+The acceptance criteria were fixed in the experiment configuration before any candidate was
+evaluated. A version may be published only if, at a list length of ten, the hybrid list reaches at
+least the recall of the popularity baseline and covers more of the catalogue than the baseline, and
+if a manual review of similar products reaches a precision of at least 0.5 and is not worse than a
+category-based baseline.
+
+\subsection{Assumptions and limits}
+
+The dataset is a historical export, so the evaluation is offline and no claim is made about sales
+caused by recommendations. The export contains no product names or descriptions; the text used by
+the embedding model was generated for the project (Section~\ref{sec:dataset-adaptation}), which
+limits what the embedding experiment can show (Section~\ref{sec:results-embeddings}). The storefront
+began as an electronics shop with nine demonstration products; the built system serves the whole
+imported catalogue, in all its categories, and keeps the demonstration products beside it.
 
 % ---------------------------------------------------------------------
 \clearpage
@@ -213,7 +331,7 @@ summarises the three groups.
   \caption{Summary of stakeholders, their touch-points and primary benefits.}
   \label{tab:stakeholders}
   \tablestyle
-  \begin{tabular}{|L{0.16\tablecontentwidth}|L{0.28\tablecontentwidth}|L{0.22\tablecontentwidth}|L{0.34\tablecontentwidth}|}
+  \begin{tabular}{|L{0.18\tablecontentwidth}|L{0.28\tablecontentwidth}|L{0.22\tablecontentwidth}|L{0.32\tablecontentwidth}|}
     \hline
   \rowcolor{headbg}
     \textbf{Stakeholder} & \textbf{Main role} & \textbf{Touch-point} & \textbf{Primary benefit} \\[3pt]\hline
@@ -314,7 +432,8 @@ and FR-W for the warehouse pipeline. Table~\ref{tab:traceability} maps these ide
 use-case catalogue. Schema design and ETL authoring remain the project responsibilities described
 in Section~\ref{sec:stakeholders}, rather than application functional requirements.
 Priority follows the MoSCoW scheme: \textbf{M}ust have, \textbf{S}hould have and
-\textbf{C}ould have.
+\textbf{C}ould have. Table~\ref{tab:coverage} in Section~\ref{sec:impl-coverage}
+records how far the built system meets each requirement.
     
 \subsection{Requirements for Product Buyers}
 
@@ -482,7 +601,8 @@ statistics.
 \section{General Use-Case Model}
 \label{sec:usecase}
 
-Figure~\ref{fig:usecase} shows the general use-case model. The three actors operate in three
+Figure~\ref{fig:usecase} shows the general use-case model; the use cases follow the usual
+actor-and-goal form~\cite{cockburn2000}. The three actors operate in three
 subsystems that are connected through data rather than through direct interaction: buyers create
 purchase transactions, the warehouse pipeline consolidates them with catalogue data, data scientists extract training
 datasets from the warehouse, and the model selected and activated by the data scientist supplies the
@@ -511,7 +631,7 @@ evaluation results may be reused; their availability is a precondition for subse
 Table~\ref{tab:usecases} summarises each use case with its primary actor and outcome.
 
 {\tablestyle
-\begin{longtable}{|L{0.20\tablecontentwidth}|L{0.14\tablecontentwidth}|L{0.33\tablecontentwidth}|L{0.33\tablecontentwidth}|}
+\begin{longtable}{|L{0.20\tablecontentwidth}|L{0.18\tablecontentwidth}|L{0.31\tablecontentwidth}|L{0.31\tablecontentwidth}|}
   \caption{Use-case catalogue.}
   \label{tab:usecases}\\
   \hline
@@ -560,7 +680,7 @@ Table~\ref{tab:usecases} summarises each use case with its primary actor and out
   Publish evaluated model & Data Scientist & Release stored rules, vectors, hybrid configuration
     and metadata after checking acceptable evaluation results & Published version available for
     selection and activation \\[3pt]\hline
-  Select and activate model/configuration & Data Scientist & Select an available published version
+  Select and activate model/\allowbreak configuration & Data Scientist & Select an available published version
     or configuration for online serving & Active selection updated and confirmed; subsequent
     recommendations use it \\[3pt]\hline
 \end{longtable}
@@ -735,7 +855,7 @@ scientist, who alone controls both operations.
 
 \subsection{Dataset overview}
 
-The project will use the \emph{Brazilian E-Commerce Public Dataset by Olist},
+The project uses the \emph{Brazilian E-Commerce Public Dataset by Olist},
 available on Kaggle~\cite{olist2026}. Olist released anonymised commercial records
 for approximately 100,000 orders placed between 2016 and 2018 across multiple
 marketplaces in Brazil. The data describes customers, products, sellers, orders,
@@ -754,7 +874,7 @@ prepare analytical datasets through the ETL pipeline.
 
 The following tables give a simple description of all 52 fields across the nine
 files. Attribute names follow the original CSV headers. The data types describe
-how values will be represented after import; CSV files themselves do not declare
+how values are represented after import; CSV files themselves do not declare
 database types. String denotes text, Integer denotes a whole number, Decimal
 denotes a numeric value with a fractional part, and Timestamp denotes a date and
 time. Identifiers and postal-code prefixes will be stored as strings to preserve
@@ -1027,8 +1147,11 @@ Figure~\ref{fig:project-data-model} shows the adapted relational model for the
 project. It separates a customer's persistent identity from the location snapshot
 associated with an order, connects products to categories and sellers, and links
 orders to their items, payments and reviews. The model retains purchase transactions and catalogue
-information; it does not include an interaction-event entity. Current cart state and experiment
-metadata are operational or analytical structures outside this identifier-focused diagram.
+information. The diagram leaves out three groups of tables that are not part of the adapted Olist
+model: the recommendation artefact tables written by the model pipeline
+(Section~\ref{sec:impl-lifecycle}), the warehouse tables (Section~\ref{sec:impl-warehouse}) and an
+interaction-event table kept from the first schema version, to which the storefront does not write
+and which no model reads. Cart state is held in the buyer's browser.
 
 \begin{figure}[htbp]
   \centering
@@ -1044,14 +1167,14 @@ String is a text identifier, Int is an integer, and Bigint is a larger integer
 used for generated record identifiers. PK denotes a primary key, FK a foreign
 key, and UK a uniqueness constraint. Nullable means that the relationship can be
 absent. The diagram focuses on identifiers and relationships; the descriptive,
-transactional and timestamp fields listed in the CSV tables will also be mapped
+transactional and timestamp fields listed in the CSV tables are also mapped
 to their corresponding project entities.
 
 The source and project identifiers are distinct. Generated Int and Bigint keys
-will identify records inside the project, while the original Olist identifiers
-will be retained through source fields or mapping records. In particular,
-\nolinkurl{customer_unique_id} will map to \nolinkurl{Customer.id}, and the
-order-specific \nolinkurl{customer_id} will map to
+identify records inside the project, while the original Olist identifiers
+are retained in source fields. In particular,
+\nolinkurl{customer_unique_id} maps to \nolinkurl{Customer.id}, and the
+order-specific \nolinkurl{customer_id} maps to
 \nolinkurl{CustomerSnapshot.id}. This preserves repeat-customer identity and the
 customer location recorded for each historical order.
 
@@ -1154,66 +1277,75 @@ customer location recorded for each historical order.
 }
 
 Geolocation remains a reference entity in the supplied diagram; no direct
-geolocation foreign key is shown. Its postal-code prefix will be used for the
-location matching and consolidation described in the integration process below.
+geolocation foreign key is shown. All 1,000,163 source records are imported with an
+indexed postal-code prefix, but no part of the built system joins them to customers or sellers.
 
 \subsection{Adapting the data model to the project}
+\label{sec:dataset-adaptation}
 
-We will adapt the Olist data model to the project's operational database and data
-warehouse. The CSV files will first be imported into staging tables so that the
-original records and identifiers remain available. Their entities will then be
-mapped to the project's customers, products, categories, sellers, orders, order
-items, payments and reviews. Geolocation and category translations will serve as
-reference tables. Original identifiers will be retained for traceability, while
-warehouse fact and dimension tables will use the keys and grain defined by the
-project's analytical schema.
+The Olist data model is adapted to the project's operational database, from which the data
+warehouse is loaded. A database migration reads the nine CSV files into typed staging tables that
+exist only for the duration of the import, checks the expected record counts and parent references,
+and maps the source entities to the project's customers, customer snapshots, products, categories,
+sellers, orders, order items, payments and reviews. Geolocation and category translations are
+imported as reference tables. Original identifiers are retained for traceability, while the
+warehouse fact and dimension tables use the keys and grain defined by the project's analytical
+schema (Section~\ref{sec:impl-warehouse}).
 
-The main links will be preserved: \nolinkurl{customer_id} connects orders to
+The main links are preserved: \nolinkurl{customer_id} connects orders to
 customer records; \nolinkurl{order_id} connects orders to items, payments and
 reviews; and \nolinkurl{product_id} and \nolinkurl{seller_id} connect items to
-products and sellers. \nolinkurl{customer_unique_id} will identify repeat buyers.
-Category names will link products to translations, and postal-code prefixes will
-link customer and seller locations to geography. Location records will be
-consolidated by prefix before joining, and payment and review records will be
-handled at their own grain to avoid multiplying order-item values in reports.
+products and sellers. \nolinkurl{customer_unique_id} identifies repeat buyers, and
+category names link products to translations. Payment and review records are kept at their own
+grain, so they do not multiply order-item values in reports. Each source item row becomes one order
+line with quantity one and keeps its original unit price and freight charge. The merchandise
+subtotal of an imported order is the sum of its unit prices and its shipping total is the sum of its
+freight charges. The 775 source orders without item rows keep empty totals, and all source order
+statuses are retained unchanged.
 
-For Association Rule Mining, the project will group distinct product IDs within
-eligible completed orders to construct purchase baskets. Purchase timestamps will
-support chronological training and evaluation. Historical item prices and freight
-charges will remain attached to their order items, rather than being overwritten
-by current catalogue prices. The administration dashboard will use the resulting
-warehouse records to calculate sales trends, order counts and product performance.
-For the electronics storefront, a documented subset of relevant categories will be
-selected while retaining the source order links and recording the scope of each
-experimental dataset.
+For Association Rule Mining, the warehouse groups the distinct products of each completed order
+into a purchase basket. Purchase timestamps support chronological training and evaluation.
+Historical item prices and freight charges remain attached to their order items and are not
+overwritten by current catalogue prices. No category subset was selected: all 32,951 source products
+are imported, in 73 named categories and one group for products without a category, beside the nine
+demonstration electronics products of the first storefront version. The mining step therefore has
+every available multi-product basket.
 
-The source requires several adaptations to support the application. It does not provide original
-product names or descriptions or inventory balances. Translated category text will support an
-initial, limited semantic-recommendation baseline; richer catalogue text, if added for the project,
-will be documented separately and linked to the same product IDs. Demonstration stock levels and
-storefront display labels will be identified as project-created data.
+The source needs several additions before it can support a storefront. It provides no product
+names, descriptions, list prices or stock balances. The import generates these catalogue fields for
+every imported product, deterministically from the source product identifier: an English name,
+description and tags drawn from templates of the product's category, a list price within 10\% of the
+product's median historical unit price, a stock level between 5 and 200 and a rating between 3.5 and
+5.0. Generated records are flagged in the database. They make the storefront usable, but they are
+demonstration values and not Olist facts. In particular, the generated text is not an authentic
+product-text corpus, which Section~\ref{sec:results-embeddings} takes into account. Imported prices
+are in Brazilian reais and are not converted.
 
 New completed storefront purchases retain their order links, product identifiers, quantities,
-purchase-time prices, timestamps and status. Together with catalogue updates, they can be loaded
-into the warehouse alongside historical purchases during a manually initiated refresh. The data
-scientist then creates a new dataset version and retrains and evaluates affected models before
-publication or activation. Carts remain current shopping state; browsing, click, cart-action and
-recommendation-impression histories are outside this project's data model. This approach fits the
-dataset's relational structure into the project while distinguishing imported records, derived
-information and data collected or created by the new system.
+purchase-time prices, timestamps and status. Together with catalogue updates, they are loaded
+into the warehouse alongside the historical purchases during a manually initiated refresh. The data
+scientist then trains and evaluates a new model version before publication or activation. Carts
+remain current shopping state; browsing, click, cart-action and recommendation-impression histories
+are not collected. This approach fits the dataset's relational structure into the project while
+distinguishing imported records, derived information and data created by the new system.
 
 % ---------------------------------------------------------------------
-% Insert before References. Upload the 15 referenced prototype-*.jpg images
-% into figures/. Uses the existing reportimage helper and table packages.
+% Prototype and mockups. The 15 referenced prototype-*.jpg images belong in
+% figures/. Uses the reportimage helper and the table packages.
 % ---------------------------------------------------------------------
 \clearpage
 \section{Interactive Prototype and Interface Mockups}
 \label{sec:prototype}
 
 \emph{Signal Shop} demonstrates the buyer, administrator and data-scientist
-interfaces for Section~\ref{sec:fr}. The figures use report-preview mode with a
-curated electronics catalogue and sample orders. Recommendation pairings are
-hardcoded, similar products use category matches, and model values are illustrative.
+interfaces for Section~\ref{sec:fr}. The figures in this section were captured in the
+application's report-preview mode, which uses a curated electronics catalogue and sample orders and
+needs no database. In that mode the recommendation pairings are hardcoded, similar products use
+category matches, and model values are illustrative. The same screens run in live mode against the
+programming interface, where the catalogue, the orders and the recommendation lists come from the
+database. Section~\ref{sec:implementation} describes that system, and
+Section~\ref{sec:prototype-boundary} states, area by area, what the mockups show and what the built
+system does.
 
 \subsection{Buyer interface and explained recommendations}
 \label{sec:prototype-buyer}
@@ -1499,8 +1631,9 @@ editing uses the same fields.
 \textbf{Related requirements:} \req{FR-A03}.
 
 Figure~\ref{fig:prototype-sales} displays sales indicators and trends for the
-selected seven-day or thirty-day period. These are sample-order aggregates;
-warehouse-derived reporting remains future work.
+selected seven-day or thirty-day period. These are sample-order aggregates. In live
+mode the dashboard computes the indicators over all stored sales orders and shows the
+trend of the last seven days, without a period selector (Table~\ref{tab:coverage}).
 
 \nopagebreak[4]
 \begin{figure}[H]
@@ -1553,8 +1686,10 @@ operational records and retains purchase-time names, quantities and prices.
 \subsection{Data-scientist workspace}
 \label{sec:prototype-scientist}
 
-The retained overview illustrates version traceability. External scripts and
-notebooks remain responsible for the eventual data preparation and training.
+The workspace page illustrates version traceability. It is a mockup in both modes:
+its dataset references, versions, statuses and its evaluation action are illustrative.
+The real model life cycle runs from the command line and is described in
+Section~\ref{sec:impl-lifecycle}.
 
 \begin{samepage}
 \subsubsection{Dataset and model versions}
@@ -1576,42 +1711,1023 @@ without performing dataset extraction or retraining.
 \end{samepage}
 
 \clearpage
-\subsection{Prototype boundary and remaining implementation}
+\subsection{Prototype boundary and implementation status}
 \label{sec:prototype-boundary}
 
-The requirement links describe interface coverage, not completion of the
-analytical requirements. Dedicated active-model status (\req{FR-A04}) and detailed
-evaluation, publication and activation views (\req{FR-D07}--\req{FR-D09}) are omitted
-from the mockups.
+The requirement links in this section describe interface coverage. No figure shows the
+dashboard's active-model panel (\req{FR-A04}), and evaluation, publication and activation
+(\req{FR-D07}--\req{FR-D09}) have no screen: they are command-line operations.
+Table~\ref{tab:prototype-boundary} sets what the mockups show beside what the built system
+does. Table~\ref{tab:coverage} gives the status of every requirement.
 
 \begin{table}[H]
   \centering
-  \caption{Prototype scope and remaining work.}
+  \caption{Mockup scope and status of the built system.}
   \label{tab:prototype-boundary}
   \tablestyle
-  \begin{tabularx}{\textwidth}{|L{2.6cm}|>{\RaggedRight\arraybackslash}X|>{\RaggedRight\arraybackslash}X|}
+  \begin{tabularx}{\textwidth}{|L{3.2cm}|>{\RaggedRight\arraybackslash}X|>{\RaggedRight\arraybackslash}X|}
     \hline
     \rowcolor{headbg}
-    \textbf{Area} & \textbf{Demonstrated} & \textbf{Remaining implementation} \\\hline
+    \textbf{Area} & \textbf{Shown in the mockups} & \textbf{Built system (live mode)} \\\hline
     Recommendations & Explained curated pairings, four alternatives and
-      whole-basket context. & Learned rules, word embeddings and hybrid ranking
-      (\req{FR-B04}, \req{FR-B05}, \req{FR-D03}--\req{FR-D05}). \\\hline
+      whole-basket context. & Lists from learned rules, word embeddings and hybrid ranking,
+      with reasons, for one context product (\req{FR-B04}--\req{FR-B06},
+      \req{FR-D03}--\req{FR-D05}). They are served once a version has been published and
+      activated; until then a category-based placeholder is shown. \\\hline
     Model overview & Sample dataset references, model versions and statuses.
-      & Versioned datasets/artefacts, measured evaluation, publication, activation
-      and role enforcement (\req{FR-D02}, \req{FR-D06}--\req{FR-D10}). \\\hline
-    Purchases and catalogue & Buyer flow, order inspection and catalogue forms.
-      & Preview checkout is not persisted; catalogue saving/withdrawal require
-      live mode. \\\hline
-    Reports and warehouse & Consistent sample sales; no warehouse-management
-      mockup. & ETL, analytical structures and warehouse-derived reports
-      (\req{FR-D01}, \req{FR-W01}--\req{FR-W06}). \\\hline
+      & Versioned artefacts, stored evaluation, publication and activation through the
+      pipeline's commands; the dashboard shows the active version (\req{FR-A04},
+      \req{FR-D06}--\req{FR-D10}). The workspace page stays illustrative. \\\hline
+    Purchases and catalogue & Buyer flow, order inspection and catalogue forms;
+      preview checkout is not persisted. & Orders, line items and stock changes are stored
+      in one transaction; products are created, edited and withdrawn in the database
+      (\req{FR-B02}, \req{FR-B03}, \req{FR-A01}, \req{FR-A02}). \\\hline
+    Reports and warehouse & Consistent sample sales with a period selector; no
+      warehouse-management mockup. & ETL and analytical structures are built and tested
+      (\req{FR-D01}, \req{FR-W01}--\req{FR-W06}). The dashboard computes its indicators
+      from the operational database, not from the warehouse (\req{FR-A03}). \\\hline
   \end{tabularx}
 \end{table}
+
+% ---------------------------------------------------------------------
+%  Implementation
+% ---------------------------------------------------------------------
+\clearpage
+\section{Implementation}
+\label{sec:implementation}
+
+This section describes the system as it is built in the project repository. It follows the data:
+from the operational database, through the warehouse, to the recommender pipeline and back to the
+storefront. Section~\ref{sec:impl-coverage} then states how far each functional requirement is met.
+
+\subsection{Architecture and technology}
+\label{sec:impl-architecture}
+
+Figure~\ref{fig:architecture} shows the components. The operational side consists of a web client,
+a programming interface and a relational database. The analytical side consists of a separate data
+warehouse, a pipeline that loads and transforms it, and a model pipeline that reads training data
+from the warehouse and writes versioned recommendation artefacts back into the operational
+database, where the programming interface reads them. The operational side never queries the
+warehouse, and no model code runs while a buyer waits, because every recommendation list is
+computed in advance.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      font=\small,
+      box/.style={draw=tableborder, rounded corners=2pt, fill=headbg, align=center,
+                  minimum height=1.3cm, text width=3.5cm, inner sep=4pt},
+      store/.style={box, fill=white},
+      flow/.style={-{Stealth[length=2.2mm]}, semithick},
+      note/.style={font=\footnotesize, align=center}
+    ]
+    \node[box] (client) {Web client\\{\footnotesize storefront and dashboard}};
+    \node[box, right=1.6cm of client] (api) {Programming interface\\{\footnotesize catalogue, orders, recommendations}};
+    \node[store, right=1.6cm of api] (app) {Operational database\\{\footnotesize catalogue, orders, model artefacts}};
+    \node[box, below=1.8cm of app] (etl) {Warehouse pipeline\\{\footnotesize loader and dbt models}};
+    \node[store, left=1.6cm of etl] (dw) {Data warehouse\\{\footnotesize facts, dimensions, marts}};
+    \node[box, left=1.6cm of dw] (ml) {Model pipeline\\{\footnotesize rules, embeddings, hybrid lists}};
+    \node[store, below=1.0cm of ml] (track) {Experiment tracking\\{\footnotesize parameters, metrics, files}};
+
+    \draw[flow] (client) -- node[note, above] {requests} (api);
+    \draw[flow] (api) -- node[note, above] {queries} (app);
+    \draw[flow] (app) -- node[note, right] {extract} (etl);
+    \draw[flow] (etl) -- node[note, above] {load} (dw);
+    \draw[flow] (dw) -- node[note, above] {datasets} (ml);
+    \draw[flow] (ml) -- (track);
+    \draw[flow] (ml.north) -- ++(0,0.7) -| node[note, pos=0.25, above] {versioned artefacts}
+      ([xshift=-9mm]app.south);
+  \end{tikzpicture}
+  \caption{Components of the built system and the direction of data flow.}
+  \label{fig:architecture}
+\end{figure}
+
+Table~\ref{tab:impl-stack} lists the technology of each component. Rule mining uses the
+\emph{mlxtend} library~\cite{raschka2018} and the embedding model uses
+\emph{gensim}~\cite{rehurek2010}. All services run in containers defined in one Docker Compose
+file, and every task has a short command (Section~\ref{sec:impl-source}).
+
+{\tablestyle
+\begin{longtable}{|L{3.1cm}|L{4.4cm}|L{\dimexpr\textwidth-7.5cm-6\tabcolsep-4\arrayrulewidth\relax}|}
+  \caption{Components and technology of the built system.}
+  \label{tab:impl-stack}\\
+  \hline
+  \rowcolor{headbg}
+  \textbf{Component} & \textbf{Technology} & \textbf{Responsibility} \\
+  \hline
+  \endfirsthead
+  \hline
+  \rowcolor{headbg}
+  \textbf{Component} & \textbf{Technology} & \textbf{Responsibility} \\
+  \hline
+  \endhead
+  \endfoot
+  \endlastfoot
+  Web client & React 19, Vite & Storefront, cart and checkout, administration dashboard,
+    workspace mockup. \\\hline
+  Programming interface & Node.js, Express 4, TypeScript, Zod, Prisma 6 & Validated endpoints for
+    the catalogue, orders, recommendations and administration. \\\hline
+  Operational database & PostgreSQL 16, Flyway migrations & Catalogue, customers, orders, model
+    versions and recommendation artefacts. \\\hline
+  Warehouse pipeline & Python, dbt 1.9 & Incremental extract and load, dimensional models, marts
+    and data tests. \\\hline
+  Data warehouse & PostgreSQL 16, separate database & Raw copies, facts, dimensions and marts. \\\hline
+  Model pipeline & Python, mlxtend 0.23, gensim 4.3, pandas & Rule mining, embeddings, hybrid
+    lists, evaluation and the model life cycle. \\\hline
+  Experiment tracking & MLflow 2.19 & Parameters, metrics and artefact files of every run. \\\hline
+\end{longtable}
+}
+
+\subsection{Operational database and data import}
+\label{sec:impl-import}
+
+Eight database migrations create the operational schema. The first three create the core tables and
+the nine demonstration products of the first storefront version. The fourth and fifth add the
+entities of the Olist model and import the dataset as described in
+Section~\ref{sec:dataset-adaptation}. The sixth and seventh add indexes for browsing a large
+catalogue, and the eighth adds the tables that hold model versions and recommendation artefacts.
+The import reads about 1.55 million source rows and stops with an error if the record counts differ
+from those of the expected dataset snapshot. Table~\ref{tab:impl-counts} gives the resulting record
+counts.
+
+{\tablestyle
+\begin{longtable}{|L{3.8cm}|R{2.0cm}|L{\dimexpr\textwidth-5.8cm-6\tabcolsep-4\arrayrulewidth\relax}|}
+  \caption{Records in the operational database after the import.}
+  \label{tab:impl-counts}\\
+  \hline
+  \rowcolor{headbg}
+  \textbf{Entity} & \textbf{Records} & \textbf{Composition} \\
+  \hline
+  \endfirsthead
+  \hline
+  \rowcolor{headbg}
+  \textbf{Entity} & \textbf{Records} & \textbf{Composition} \\
+  \hline
+  \endhead
+  \endfoot
+  \endlastfoot
+  Categories & 79 & 74 imported (73 named, one for products without a category) and 5
+    demonstration categories. \\\hline
+  Category translations & 71 & English names of the imported categories. \\\hline
+  Products & 32,960 & 32,951 imported products with generated catalogue fields and 9
+    demonstration products; all are on sale. \\\hline
+  Customers & 96,096 & Persistent customer identities. \\\hline
+  Customer snapshots & 99,441 & One location snapshot for each imported order. \\\hline
+  Sellers & 3,095 & \\\hline
+  Orders & 99,444 & 99,441 imported and 3 demonstration orders; 96,478 have the status
+    \emph{delivered}. \\\hline
+  Order items & 112,656 & 112,650 imported and 6 demonstration lines. \\\hline
+  Payments & 103,886 & \\\hline
+  Reviews & 99,224 & \\\hline
+  Geolocation records & 1,000,163 & Reference data only. \\\hline
+\end{longtable}
+}
+
+\subsection{Data warehouse}
+\label{sec:impl-warehouse}
+
+The warehouse is a separate PostgreSQL database designed as a dimensional
+model~\cite{kimball2013}. One command, run by the data scientist, refreshes it in two steps.
+
+\paragraph{Extract and load.}
+The loader copies categories, products, orders and order items from the operational database into
+raw tables and marks every row with the number of its load batch. The first load is complete. Later
+loads copy only the rows changed since the last successful load, with an overlap of five minutes,
+and replace earlier copies of the same row, so the overlap cannot create duplicates. A database lock
+prevents two refreshes from running at the same time, and a batch that was interrupted is marked as
+aborted by the next run.
+
+\paragraph{Transform and test.}
+The dbt tool then builds 13 models and one snapshot and runs 51 data tests. A batch is recorded as
+successful only if this build passes, and the summary of its tests is stored with the batch. The
+models form three layers.
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Staging.} Four views name and type the columns of the raw tables.
+  \item \textbf{Core.} The fact table \nolinkurl{fact_order_line} has one row for each purchased
+  order line, with its quantity, purchase-time unit price, freight charge, order status and purchase
+  date. The dimensions are \nolinkurl{dim_product}, \nolinkurl{dim_category} and
+  \nolinkurl{dim_date}. The product dimension keeps history: a snapshot adds a new product version
+  whenever the name, category, list price or on-sale flag of a product changes, and each fact row
+  refers to the version that was valid at the time of purchase.
+  \item \textbf{Marts.} \nolinkurl{mart_baskets} holds the distinct products of each completed order
+  (\req{FR-W03}), \nolinkurl{mart_product_text} holds one text document for each product
+  (\req{FR-W04}), and \nolinkurl{mart_sales_daily}, \nolinkurl{mart_category_sales} and
+  \nolinkurl{mart_product_performance} hold the sales aggregates (\req{FR-W05}).
+\end{itemize}
+
+Two definitions are fixed in the dbt project and shared by all marts. An order is \emph{completed},
+and becomes a basket, when its status is \emph{delivered} or \emph{paid}. Orders with the status
+\emph{canceled} or \emph{unavailable} are not sales and are left out of revenue. Revenue is
+merchandise value, that is, quantity multiplied by the purchase-time unit price; freight is kept in
+a separate column.
+
+The data tests check keys, required values and relationships between tables. Four further tests
+check that every order line was loaded, that the baskets match the completed orders, that product
+versions do not overlap in time and that the daily sales mart agrees with the fact table.
+Table~\ref{tab:impl-warehouse} gives the contents of the warehouse after three successful loads (one
+complete and two incremental). The revenue of the daily sales mart sums to 13,495,714.74 over its 617 rows,
+which is equal to the merchandise subtotal of the 98,210 sales orders in the operational database.
+
+{\tablestyle
+\begin{longtable}{|L{5.0cm}|R{1.7cm}|L{\dimexpr\textwidth-6.7cm-6\tabcolsep-4\arrayrulewidth\relax}|}
+  \caption{Contents of the data warehouse.}
+  \label{tab:impl-warehouse}\\
+  \hline
+  \rowcolor{headbg}
+  \textbf{Table} & \textbf{Rows} & \textbf{Content} \\
+  \hline
+  \endfirsthead
+  \hline
+  \rowcolor{headbg}
+  \textbf{Table} & \textbf{Rows} & \textbf{Content} \\
+  \hline
+  \endhead
+  \endfoot
+  \endlastfoot
+  \nolinkurl{fact_order_line} & 112,656 & Purchased order lines; 112,107 are sales lines and
+    110,203 belong to completed orders. \\\hline
+  \nolinkurl{dim_product} & 32,960 & Product versions; every product has one version so far. \\\hline
+  \nolinkurl{dim_category} & 79 & Categories. \\\hline
+  \nolinkurl{dim_date} & 3,745 & Calendar days from 4 September 2016 to 5 December 2026. \\\hline
+  \nolinkurl{mart_baskets} & 96,481 & Baskets of completed orders; 3,200 contain more than one
+    product and the largest contains eight. \\\hline
+  \nolinkurl{mart_product_text} & 32,960 & One text document for each product. \\\hline
+  \nolinkurl{mart_sales_daily} & 617 & Revenue, freight, orders, units and average order value
+    for each day with sales. \\\hline
+  \nolinkurl{mart_category_sales} & 1,286 & Orders, units and revenue by category and month. \\\hline
+  \nolinkurl{mart_product_performance} & 32,960 & Units and revenue of each product. \\\hline
+\end{longtable}
+}
+
+\subsection{Recommender pipeline}
+\label{sec:impl-pipeline}
+
+The model pipeline is a Python package with one module for each step
+(Table~\ref{tab:impl-source}). A training run performs the steps below with the parameters of
+Table~\ref{tab:impl-params}, which are read from a single configuration file and stored with the
+resulting model version.
+
+\paragraph{Dataset.}
+The pipeline reads the baskets and the product text of the latest successful warehouse load.
+Baskets purchased before the split date form the training set. Baskets with at least two products
+that were purchased from the split date up to the end date form the held-out set. The rules, the
+embedding model and the popularity counts are computed from the training set only.
+
+\paragraph{Product-level rules.}
+Frequent itemsets are mined with FP-Growth~\cite{han2000} from the training baskets that contain at
+least two products, since a basket with one product cannot show a co-purchase. The minimum support
+is given as a number of baskets (two) and not as a fraction, because a fraction is hard to choose
+when so few baskets contain a given pair. Itemsets contain at most three products. Each rule has a
+single consequent, and its support, confidence and lift are computed against all training baskets,
+including those with one product, so that the confidence of $A \Rightarrow B$ is the share of all
+baskets containing $A$ that also contain $B$. Rules with a confidence below 0.01 are discarded.
+Rules with two antecedent products are stored for inspection; the recommendation lists use the rules
+with one antecedent, because the context of a request is a single product.
+
+\paragraph{Category-level rules.}
+The same procedure is applied to baskets of categories, with a minimum of five baskets, a minimum
+confidence of 0.005 and a minimum lift of 1.0. A category rule such as ``Home Confort
+$\Rightarrow$ Bed Bath Table'' can serve products that have no product-level rule. As a
+cross-check, Apriori~\cite{agrawal1994} is run on the same category baskets, and the pipeline
+records whether both algorithms return the same itemsets and how long each takes.
+
+\paragraph{Word embeddings.}
+The document of a product is its name, description, category and tags. Documents are split into
+lower-case alphabetic tokens, and the generated product codes are removed. A Word2Vec skip-gram
+model with negative sampling~\cite{mikolov2013} is trained on these documents;
+FastText~\cite{bojanowski2017} can be selected in the configuration and was not used for the
+reported version. A fixed seed and a single worker thread make the training repeatable. The vector
+of a product is the mean of its word vectors weighted by tf-idf and scaled to unit length, and its
+similar products are the 20 products on sale with the highest cosine similarity.
+
+\paragraph{Popularity.}
+The popularity of a product is the number of training orders that contain it. The pipeline keeps the
+100 most popular products overall and the 30 most popular products of each category. Popularity is
+the evaluation baseline and the fallback of every list.
+
+\paragraph{Hybrid ranking.}
+For a context product $p$ the pipeline builds three candidate lists:
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{rule}: the consequents $c$ of the rules $\{p\} \Rightarrow c$, by decreasing
+  confidence;
+  \item \textbf{category}: for each category rule that starts from the category of $p$, the ten most
+  popular products of the consequent category, ordered by the rule confidence multiplied by the
+  relative popularity of the product;
+  \item \textbf{similar}: the embedding neighbours of $p$, by decreasing cosine similarity.
+\end{itemize}
+
+The lists are merged by weighted reciprocal-rank fusion~\cite{cormack2009}. A candidate $c$
+receives the score
+\begin{equation}
+  \label{eq:rrf}
+  \mathrm{score}(c) = \sum_{s \in S(c)} \frac{w_s}{k + \mathrm{rank}_s(c)},
+\end{equation}
+where $S(c)$ is the set of lists that contain $c$, $\mathrm{rank}_s(c)$ is the position of $c$ in
+list $s$, $k = 10$, and the weights are $w_{\mathrm{rule}} = 1.0$, $w_{\mathrm{category}} = 0.4$ and
+$w_{\mathrm{similar}} = 0.6$. The fusion uses positions and not the underlying values, so a
+confidence and a cosine similarity, which are not comparable, need no common scale. The twelve
+candidates with the highest scores are kept, and free positions are filled with the most popular
+products overall. Every stored row records the source that contributed most to the score and a
+reason text built from that source, for example ``Bought together in 32 orders (confidence 30\%,
+lift 172)'' or ``Similar product text (cosine 1.00)''.
+
+Three strategies are stored for every product: \emph{hybrid} uses all three lists, \emph{rules}
+uses the rule and category lists, and \emph{similar} uses the similar list alone. The two
+single-technique strategies make it possible to analyse the techniques separately (\req{FR-D05}).
+
+{\tablestyle
+\begin{longtable}{|L{3.2cm}|L{\dimexpr\textwidth-3.2cm-4\tabcolsep-3\arrayrulewidth\relax}|}
+  \caption{Parameters of the reported experiment.}
+  \label{tab:impl-params}\\
+  \hline
+  \rowcolor{headbg}
+  \textbf{Step} & \textbf{Parameters} \\
+  \hline
+  \endfirsthead
+  \hline
+  \rowcolor{headbg}
+  \textbf{Step} & \textbf{Parameters} \\
+  \hline
+  \endhead
+  \endfoot
+  \endlastfoot
+  Chronological split & Training: purchases before 1 June 2018. Held-out: purchases from 1 June
+    2018 up to 1 September 2018. \\[3pt]\hline
+  Product-level rules & FP-Growth; minimum 2 baskets; itemsets of at most 3 products; minimum
+    confidence 0.01. \\[3pt]\hline
+  Category-level rules & Minimum 5 baskets; minimum confidence 0.005; minimum lift 1.0; Apriori
+    cross-check. \\[3pt]\hline
+  Word embeddings & Word2Vec skip-gram; vector size 100; window 5; minimum word count 2; 10
+    negative samples; 10 epochs; seed 42; tf-idf weighting; 20 neighbours for each product. \\[3pt]\hline
+  Popularity & 100 products overall; 30 products for each category. \\[3pt]\hline
+  Hybrid ranking & Weights: rule 1.0, category 0.4, similar 0.6; $k = 10$; list length 12; 10
+    products for each category rule. \\[3pt]\hline
+  Basket evaluation & List length $K = 10$; popularity baseline. \\[3pt]\hline
+  Manual review & 20 sampled products; 5 candidates from each method; sampling seed 7. \\[3pt]\hline
+  Acceptance criteria & Hybrid recall at least equal to the baseline recall; hybrid coverage
+    above the baseline coverage; review required, with a precision of at least 0.5 and not below
+    the category baseline. \\[3pt]\hline
+\end{longtable}
+}
+
+\subsection{Model versions and life cycle}
+\label{sec:impl-lifecycle}
+
+Five tables of the operational database hold the model artefacts: one for model versions and one
+each for rules, similar products, popular products and recommendation lists. A version record
+holds its name (for example \code{hybrid-v1}), its status, the complete configuration, the number
+of the warehouse load it was trained on, the dataset statistics, the training and evaluation
+results, the outcome of each acceptance check and the identifier of its experiment-tracking run
+(\req{FR-D06}). Two database constraints protect serving: only a published version can be active,
+and at most one version is active.
+
+Training is all-or-nothing. The artefact rows, the training results and the change of status are
+committed in one transaction, so a run that fails leaves a version with the status \emph{failed} and
+no artefacts. Each run also logs its parameters, results, configuration file, rule files, embedding
+model, a sample of neighbours and the dataset statistics to MLflow, where runs can be compared.
+
+Table~\ref{tab:impl-lifecycle} lists the steps of the life cycle. Each step is one command, and
+the version moves through the statuses \emph{training}, \emph{trained}, \emph{evaluated} and then
+\emph{published} or \emph{rejected}.
+
+{\tablestyle
+\begin{longtable}{|L{1.7cm}|L{4.9cm}|L{\dimexpr\textwidth-6.6cm-6\tabcolsep-4\arrayrulewidth\relax}|}
+  \caption{Life-cycle steps of a model version.}
+  \label{tab:impl-lifecycle}\\
+  \hline
+  \rowcolor{headbg}
+  \textbf{Step} & \textbf{Command} & \textbf{Effect} \\
+  \hline
+  \endfirsthead
+  \hline
+  \rowcolor{headbg}
+  \textbf{Step} & \textbf{Command} & \textbf{Effect} \\
+  \hline
+  \endhead
+  \endfoot
+  \endlastfoot
+  Train & \code{npm run ml:train} & Mines the rules, trains the embeddings and stores the
+    artefacts of a new version. Status: \emph{trained}. \\\hline
+  Evaluate & \code{npm run ml:evaluate} & Runs the basket-completion evaluation and the two
+    basket acceptance checks. Status: \emph{evaluated}. \\\hline
+  Review & \code{npm run ml:review} & Writes a blind review sheet for similar products. With the
+    option \code{-{}-import}, reads the completed sheet and stores the review result. \\\hline
+  Publish & \code{npm run ml:publish} & Compares the stored results with the acceptance
+    criteria. Status: \emph{published} or \emph{rejected}; a missing result stops the step. \\\hline
+  Activate & \code{npm run ml:activate} & Makes a published version the one that is served, and
+    confirms it. \\\hline
+\end{longtable}
+}
+
+The command \code{npm run ml:run} trains and evaluates in one step. Further commands list the
+versions with their main results, show one version in full, deactivate the active version and
+delete a version that is not active. To refresh the models after new purchases or catalogue changes
+(\req{FR-D10}), the data scientist refreshes the warehouse, runs the pipeline again and compares the
+new version with the earlier ones before publishing it.
+
+\subsection{Serving and storefront}
+\label{sec:impl-serving}
+
+Table~\ref{tab:impl-api} lists the endpoints of the programming interface. Every request is
+validated, and a request that cannot be served is answered with a client-error status and a
+message.
+
+{\tablestyle
+\begin{longtable}{|L{6.4cm}|L{\dimexpr\textwidth-6.4cm-4\tabcolsep-3\arrayrulewidth\relax}|}
+  \caption{Endpoints of the programming interface.}
+  \label{tab:impl-api}\\
+  \hline
+  \rowcolor{headbg}
+  \textbf{Endpoint} & \textbf{Purpose} \\
+  \hline
+  \endfirsthead
+  \hline
+  \rowcolor{headbg}
+  \textbf{Endpoint} & \textbf{Purpose} \\
+  \hline
+  \endhead
+  \endfoot
+  \endlastfoot
+  \code{GET /api/products} & Product list with keyword search, category filter, sorting and
+    pages. \\\hline
+  \code{GET /api/products/:id} & Details of one product. \\\hline
+  \code{GET /api/categories} & Categories for browsing. \\\hline
+  \code{POST /api/orders} & Places an order. \\\hline
+  \code{GET /api/recommendations} & Recommendation list for a product, with a list length from
+    1 to 12 and a strategy (hybrid, rules or similar). \\\hline
+  \code{GET /api/recommendations/model} & Active version with its configuration and evaluation
+    results. \\\hline
+  \code{GET /api/admin/overview} & Sales indicators of the dashboard. \\\hline
+  \code{GET}, \code{POST}, \code{PUT}, \code{DELETE} \code{/api/admin/products} & Catalogue
+    management; deletion withdraws a product from sale and keeps its order lines. \\\hline
+  \code{GET /api/admin/orders}, \code{GET /api/admin/orders/:id} & Order list with search, status
+    filter and pages; inspection of one order. \\\hline
+\end{longtable}
+}
+
+\paragraph{Recommendation requests.}
+When a version is active, the service reads the stored list of the requested strategy for the
+product, removes products that are no longer on sale, and completes a short list first with popular
+products of the same category and then with popular products overall. A list can be short when the
+product was added after training or when recommended products were withdrawn. The response names
+the model version and the strategy and carries a reason for every item (\req{FR-B06}). When no
+version is active, the service answers with a placeholder list taken from the category of the
+product, so the storefront also works before a model has been trained.
+
+\paragraph{Storefront.}
+A product page shows two shelves of four products: ``bought together'' requests the hybrid
+strategy and ``similar products'' requests the similar strategy. The cart shows two suggestions from
+the hybrid list of the product that was added most recently and leaves out products already in the
+cart. The dashboard shows the active version, its fusion weights and its evaluation results
+(\req{FR-A04}).
+
+\paragraph{Orders.}
+An order request carries a name, an e-mail address and the items. The service checks the stock,
+stores the order and its lines with the name and price at the time of purchase, and reduces the
+stock, all in one transaction at the strictest isolation level. If one product is not sufficiently
+stocked, nothing is stored and the response names the product.
+
+The programming interface has no authentication. The administration endpoints and pages are
+therefore open to anyone who can reach the server, which is acceptable only because the system runs
+locally as a laboratory project.
+
+\subsection{Testing}
+\label{sec:impl-testing}
+
+Four groups of automated checks accompany the code.
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Import.} A script applies all migrations to a temporary database and checks entity
+  counts, amounts, statuses, dates and source keys of the imported data.
+  \item \textbf{Programming interface.} Ten integration tests cover paging with stable ordering,
+  rejection of malformed input, the uniqueness and order of recommendation lists, the status filter
+  of the order list and the agreement of the dashboard indicators with the stored orders.
+  \item \textbf{Warehouse.} The 51 data tests of Section~\ref{sec:impl-warehouse} run at every
+  refresh.
+  \item \textbf{Model pipeline.} Nine unit tests cover the tokeniser, the chronological split, the
+  minimum-count threshold of the rule miner and the protection of a completed review sheet.
+\end{itemize}
+
+\subsection{Source code and execution}
+\label{sec:impl-source}
+
+Table~\ref{tab:impl-source} shows where each part of the system is found in the repository.
+
+{\tablestyle
+\begin{longtable}{|L{5.2cm}|L{\dimexpr\textwidth-5.2cm-4\tabcolsep-3\arrayrulewidth\relax}|}
+  \caption{Layout of the source code.}
+  \label{tab:impl-source}\\
+  \hline
+  \rowcolor{headbg}
+  \textbf{Location} & \textbf{Content} \\
+  \hline
+  \endfirsthead
+  \hline
+  \rowcolor{headbg}
+  \textbf{Location} & \textbf{Content} \\
+  \hline
+  \endhead
+  \endfoot
+  \endlastfoot
+  \nolinkurl{client/src} & Web client: pages for the storefront, product, dashboard, order
+    inspection and workspace; components for the recommendation shelves, the cart and the model
+    status. \\\hline
+  \nolinkurl{server/src/modules} & Programming interface, one module each for products,
+    categories, orders, recommendations and administration. \\\hline
+  \nolinkurl{server/db/migrations} & The eight database migrations, including the Olist import. \\\hline
+  \nolinkurl{warehouse/dw.py} & Warehouse loader: extract, load, batches and status. \\\hline
+  \nolinkurl{warehouse/dbt} & dbt models, snapshot and data tests. \\\hline
+  \nolinkurl{ml/signal_ml/data.py} & Reads baskets and product text; chronological split. \\\hline
+  \nolinkurl{ml/signal_ml/arm.py} & Frequent itemsets and association rules. \\\hline
+  \nolinkurl{ml/signal_ml/embeddings.py} & Tokeniser, embedding model, product vectors and
+    neighbours. \\\hline
+  \nolinkurl{ml/signal_ml/hybrid.py} & Popularity, candidate lists and rank fusion. \\\hline
+  \nolinkurl{ml/signal_ml/pipeline.py} & Training, evaluation, review and publication. \\\hline
+  \nolinkurl{ml/signal_ml/registry.py} & Model versions: status, activation and deletion. \\\hline
+  \nolinkurl{ml/config/experiment.yml} & Configuration of the experiment
+    (Table~\ref{tab:impl-params}). \\\hline
+  \nolinkurl{dataset} & The nine CSV files of the Olist dataset. \\\hline
+  \nolinkurl{docker-compose.yml} & Services: both databases, migrations, both pipelines and
+    MLflow. \\\hline
+\end{longtable}
+}
+
+With Docker and Node.js installed, the system is started and a model is produced as follows.
+
+\begin{enumerate}[leftmargin=*]
+  \item \code{npm install} and \code{npm run db:start} start the operational database and apply
+  the migrations, including the import.
+  \item \code{npm run dev} starts the programming interface and the web client.
+  \item \code{npm run dw:start} and \code{npm run dw:refresh} start and load the warehouse.
+  \item \code{npm run ml:start} and \code{npm run ml:run} start MLflow, then train and evaluate a
+  new version.
+  \item \code{npm run ml:review} writes the review sheet; after the judgements are entered,
+  \code{npm run ml:review -{}- -{}-import} stores them.
+  \item \code{npm run ml:publish} and \code{npm run ml:activate -{}- hybrid-v1} publish and
+  activate the version.
+\end{enumerate}
+
+\subsection{Requirement coverage}
+\label{sec:impl-coverage}
+
+Table~\ref{tab:coverage} states how far the built system meets each functional requirement of
+Section~\ref{sec:fr}. \emph{Met} means that the requirement is implemented as specified.
+\emph{Partly} means that the built system differs from the requirement in the way described.
+\emph{Built} means that the function is implemented but has not yet been applied to a stored
+version.
+
+Two parts of the code are outside the requirements. The operational schema keeps an
+interaction-event table and an endpoint for it from the first version of the system; the storefront
+does not call the endpoint and the table is empty. The workspace page of the web client is the
+mockup of Section~\ref{sec:prototype-scientist} and is not connected to the model pipeline.
+
+{\tablestyle
+\begin{longtable}{|L{1.5cm}|L{1.3cm}|L{\dimexpr\textwidth-2.8cm-6\tabcolsep-4\arrayrulewidth\relax}|}
+  \caption{Coverage of the functional requirements by the built system.}
+  \label{tab:coverage}\\
+  \hline
+  \rowcolor{headbg}
+  \textbf{ID} & \textbf{Status} & \textbf{Built system} \\
+  \hline
+  \endfirsthead
+  \hline
+  \rowcolor{headbg}
+  \textbf{ID} & \textbf{Status} & \textbf{Built system} \\
+  \hline
+  \endhead
+  \endfoot
+  \endlastfoot
+  \req{FR-B01} & Met & Browsing by category, keyword search, sorting, pages and product pages. \\[3pt]\hline
+  \req{FR-B02} & Met & Cart kept in the buyer's browser; checkout with a name and an e-mail
+    address. \\[3pt]\hline
+  \req{FR-B03} & Met & Orders and lines keep identifiers, quantities, purchase-time prices,
+    timestamps and status. \\[3pt]\hline
+  \req{FR-B04} & Partly & Lists from association rules are stored and served once a version is
+    active. The context is one product: the product viewed, or the product added to the cart most
+    recently, and not the whole basket. \\[3pt]\hline
+  \req{FR-B05} & Met & Similar products from embedding neighbours, served once a version is
+    active. \\[3pt]\hline
+  \req{FR-B06} & Met & Every suggestion carries a reason built from its source. \\[3pt]\hline
+  \req{FR-A01} & Met & Products are created, edited and withdrawn; a withdrawn product keeps its
+    order lines. \\[3pt]\hline
+  \req{FR-A02} & Met & Order list with search, status filter and pages; order inspection. \\[3pt]\hline
+  \req{FR-A03} & Partly & The dashboard shows revenue, order volume, average order value,
+    best-sellers and a trend, computed from the operational database with the sales definition of
+    the warehouse. The warehouse marts hold the same aggregates, but the dashboard does not read
+    them. The indicators cover all stored sales orders and the trend covers the last seven days; a
+    reporting period cannot be chosen. \\[3pt]\hline
+  \req{FR-A04} & Met & The dashboard shows the active version, its weights and its results. \\[3pt]\hline
+  \req{FR-D01} & Met & One command refreshes the warehouse, incrementally or completely. \\[3pt]\hline
+  \req{FR-D02} & Partly & Baskets, product text and the chronological hold-out are read from the
+    marts of the latest successful load. A version records the number of that load, the split dates
+    and the dataset statistics, but the datasets are not stored as separate versions: after a later
+    refresh, an earlier dataset cannot be read again. \\[3pt]\hline
+  \req{FR-D03} & Met & Product-level and category-level rules with FP-Growth, checked with
+    Apriori. \\[3pt]\hline
+  \req{FR-D04} & Met & Word2Vec product vectors and cosine neighbours. The product text is
+    generated (Section~\ref{sec:results-embeddings}). \\[3pt]\hline
+  \req{FR-D05} & Met & Weighted rank fusion; the rule-only and similar-only lists are stored and
+    evaluated beside the hybrid list. \\[3pt]\hline
+  \req{FR-D06} & Met & Rules, neighbours, popular products, lists, configuration and results are
+    stored for each version, with the warehouse load and the tracking run. \\[3pt]\hline
+  \req{FR-D07} & Partly & Basket completion is evaluated and stored
+    (Section~\ref{sec:results-basket}). The export and import of the manual review are
+    implemented, but the judgements have not been recorded yet
+    (Section~\ref{sec:results-acceptance}). \\[3pt]\hline
+  \req{FR-D08} & Built & Publication compares the stored results with the acceptance criteria and
+    refuses a version without a review result. No version has been published yet, because the review
+    is pending. \\[3pt]\hline
+  \req{FR-D09} & Partly & Activation and deactivation are commands of the pipeline and are
+    confirmed; the database allows only one active, published version. The application has no
+    user roles, so the restriction to the data scientist rests on access to the command line. \\[3pt]\hline
+  \req{FR-D10} & Met & Warehouse refresh, new training run and comparison of versions by command
+    or in MLflow. \\[3pt]\hline
+  \req{FR-W01} & Met & Extract from the operational database and load into a separate warehouse
+    database. \\[3pt]\hline
+  \req{FR-W02} & Met & Fact table at order-line grain; product, category and date dimensions. \\[3pt]\hline
+  \req{FR-W03} & Met & Baskets of distinct products for each completed order; quantities remain in
+    the fact table. \\[3pt]\hline
+  \req{FR-W04} & Met & One text document for each product from name, description, category and
+    tags. \\[3pt]\hline
+  \req{FR-W05} & Partly & Daily, category and product sales marts are built and tested; the
+    dashboard does not read them yet (see \req{FR-A03}). \\[3pt]\hline
+  \req{FR-W06} & Met & The refresh command is run manually and processes new purchases and
+    catalogue changes. \\[3pt]\hline
+\end{longtable}
+}
+
+% ---------------------------------------------------------------------
+%  Results and evaluation
+% ---------------------------------------------------------------------
+\clearpage
+\section{Results and Evaluation}
+\label{sec:results}
+
+The results in this section are those stored for the model version \code{hybrid-v1}, which was
+trained and evaluated on 5 December 2026 from the first warehouse load with the parameters of
+Table~\ref{tab:impl-params}. A second run on a freshly loaded copy of both databases reproduced
+every figure of Table~\ref{tab:results-basket}.
+
+\subsection{Dataset of the experiment}
+\label{sec:results-dataset}
+
+Table~\ref{tab:results-dataset} describes the baskets used. The property that shapes every later
+result is how rarely products are bought together: 96.7\% of the baskets contain a single product.
+Only the 2,580 training baskets with more than one product can support an association rule.
+
+{\tablestyle
+\begin{longtable}{|L{\dimexpr\textwidth-3.6cm-4\tabcolsep-3\arrayrulewidth\relax}|R{3.6cm}|}
+  \caption{Purchase baskets of the experiment.}
+  \label{tab:results-dataset}\\
+  \hline
+  \rowcolor{headbg}
+  \textbf{Quantity} & \textbf{Value} \\
+  \hline
+  \endfirsthead
+  \hline
+  \rowcolor{headbg}
+  \textbf{Quantity} & \textbf{Value} \\
+  \hline
+  \endhead
+  \endfoot
+  \endlastfoot
+  Baskets of completed orders & 96,481 \\\hline
+  Training baskets (purchases before 1 June 2018) & 77,869 \\\hline
+  Training baskets with more than one product & 2,580 (3.3\%) \\\hline
+  First training purchase & 15 September 2016 \\\hline
+  Held-out baskets with more than one product (1 June to 31 August 2018) & 617 \\\hline
+  Last held-out purchase & 29 August 2018 \\\hline
+  Evaluation cases formed from the held-out baskets & 1,354 \\\hline
+  Baskets with more than one product after the held-out period (not used) & 3 \\\hline
+\end{longtable}
+}
+
+\subsection{Association rules}
+\label{sec:results-rules}
+
+Table~\ref{tab:results-rules} summarises the mined rules and Table~\ref{tab:results-top-rules}
+shows the four product pairs supported by the most baskets. Product names are generated
+(Section~\ref{sec:dataset-adaptation}); the co-purchases are those of the original orders.
+
+{\tablestyle
+\begin{longtable}{|L{\dimexpr\textwidth-5.2cm-4\tabcolsep-3\arrayrulewidth\relax}|R{5.2cm}|}
+  \caption{Summary of the mined association rules.}
+  \label{tab:results-rules}\\
+  \hline
+  \rowcolor{headbg}
+  \textbf{Quantity} & \textbf{Value} \\
+  \hline
+  \endfirsthead
+  \hline
+  \rowcolor{headbg}
+  \textbf{Quantity} & \textbf{Value} \\
+  \hline
+  \endhead
+  \endfoot
+  \endlastfoot
+  Frequent product itemsets & 170 \\\hline
+  Product-level rules & 339 \\\hline
+  Rules with one antecedent / with two antecedents & 315 / 24 \\\hline
+  Products that are the antecedent of a rule & 243 (0.74\% of the catalogue) \\\hline
+  Baskets supporting a rule & 2 to 32 \\\hline
+  Rules supported by exactly 2 / 3 / 4 baskets & 230 / 55 / 14 \\\hline
+  Rules supported by 5 or more baskets & 40 \\\hline
+  Confidence & 0.011 to 1.0 \\\hline
+  Lift & 4.5 to 38,934.5 \\\hline
+  One-antecedent rules between products of one category & 297 of 315 \\\hline
+  Frequent category itemsets & 30 \\\hline
+  Category-level rules & 2 \\\hline
+  Apriori and FP-Growth return the same category itemsets & yes (0.0079 s and 0.0069 s) \\\hline
+  Time to mine all rules & 0.44 s \\\hline
+\end{longtable}
+}
+
+\begin{table}[H]
+  \centering
+  \caption{Product pairs supported by the most baskets. Confidence is given for the rule from
+  the first to the second product and for the opposite rule.}
+  \label{tab:results-top-rules}
+  \tablestyle
+  \begin{tabularx}{\textwidth}{|>{\RaggedRight\arraybackslash}X|C{1.5cm}|C{2.6cm}|C{1.3cm}|}
+    \hline
+    \rowcolor{headbg}
+    \textbf{Product pair (category)} & \textbf{Baskets} & \textbf{Confidence} & \textbf{Lift} \\\hline
+    Viva Everyday USB Hub 36f60d45 and Viva Essential Laptop Stand e53e557d
+      (Computers Accessories) & 32 & 0.305 / 0.232 & 172.0 \\\hline
+    Atlas Signature Home Textile Set 35afc973 (Home Confort) and Atlas Essential Cotton Sheet
+      Set 99a4788c (Bed Bath Table) & 27 & 0.199 / 0.064 & 36.6 \\\hline
+    Atlas Everyday Car Care Kit f4f67cca and Luma Classic Seat Accessory Set 4fcb3d9a
+      (Auto) & 17 & 0.304 / 0.191 & 265.6 \\\hline
+    Forma Signature USB Hub 3f14d740 and Viva Everyday USB Hub 36f60d45
+      (Computers Accessories) & 12 & 0.158 / 0.114 & 117.1 \\\hline
+  \end{tabularx}
+\end{table}
+
+Four observations follow from these figures.
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Reach is small.} Only 243 products, 0.74\% of the catalogue, are the antecedent of a
+  rule. The two category-level rules add candidates for the products of two categories, so that
+  9.53\% of the products have a category candidate. For all other products the rules offer nothing.
+  \item \textbf{Most rules rest on little evidence.} Of the 339 rules, 230 are supported by exactly
+  two baskets and only 40 by five or more. A threshold of two baskets was needed to obtain any
+  useful number of rules, but a rule seen twice may be a coincidence. The pairs of
+  Table~\ref{tab:results-top-rules} are the reliable part: 12 to 32 baskets and a confidence
+  between 0.11 and 0.31.
+  \item \textbf{Lift is not a usable ranking here.} Lift divides the confidence by the share of
+  baskets that contain the consequent. Two products that were each bought twice, both times
+  together, reach a confidence of 1 and a lift of $77{,}869 / 2 = 38{,}934.5$, which is the largest
+  value observed. Such a value reflects rarity and not strength. For this reason the pipeline orders
+  rule candidates by confidence and shows the number of supporting orders in the reason.
+  \item \textbf{Rules mostly stay inside one category.} Of the 315 one-antecedent rules, 297 link
+  two products of the same category, such as a hub and a stand, or two listings of the same kind of
+  product. At category level only one pattern passes the thresholds: baskets with a \emph{Home
+  Confort} product also contain a \emph{Bed Bath Table} product (40 baskets, lift 1.22, confidence
+  0.118 in this direction and 0.005 in the other).
+\end{itemize}
+
+Apriori and FP-Growth returned identical category itemsets, and both needed less than 0.01 seconds.
+At this data size the choice between the two algorithms has no practical effect.
+
+\subsection{Word embeddings and similar products}
+\label{sec:results-embeddings}
+
+The corpus consists of 32,960 product documents with 1,028,027 tokens and a vocabulary of 469 words.
+Training took 129 seconds and is the longest step of a run. Table~\ref{tab:results-embeddings} gives
+three statistics of the resulting neighbour lists.
+
+\begin{table}[H]
+  \centering
+  \caption{Statistics of the embedding neighbours.}
+  \label{tab:results-embeddings}
+  \tablestyle
+  \begin{tabularx}{\textwidth}{|>{\RaggedRight\arraybackslash}X|R{3.6cm}|}
+    \hline
+    \rowcolor{headbg}
+    \textbf{Quantity} & \textbf{Value} \\\hline
+    Share of the ten nearest neighbours that are in the category of the product & 99.91\% \\\hline
+    Mean cosine similarity of the nearest neighbour & 1.00 \\\hline
+    Products whose 20 neighbours all have a cosine similarity of at least 0.9999 &
+      28,615 (86.8\%) \\\hline
+  \end{tabularx}
+\end{table}
+
+These values describe the text more than the model. The catalogue text was generated from
+templates: the 32,960 products share 1,157 distinct descriptions, and a product name is built from a
+small set of brand, style and product-type words followed by a generated code, which the tokeniser
+removes. Products created from the same template therefore have the same tokens, the same vector
+and a cosine similarity of 1. For most products the list of similar products is a selection of 20
+products out of a larger group with identical text, and ``similar'' in this experiment means ``same
+category and same template''.
+
+The experiment therefore shows that the embedding pipeline works from end to end, repeatably, and
+that it groups products by their text. It cannot show that embeddings find better substitutes than
+a category match would, because the generated text carries no information beyond category and
+template. This is a limit of the data and not of the technique: with authentic product titles and
+descriptions the same pipeline would have distinctions to learn.
+
+\subsection{Hybrid lists}
+\label{sec:results-lists}
+
+The pipeline stored 1,186,560 recommendation rows: twelve positions for each of the three
+strategies and each of the 32,960 products. A rule list exists for 0.74\% of the products, a
+category list for 9.53\% and a similar list for all of them. In the first four positions of the
+hybrid lists, which are the positions shown on a product page, 131,527 entries come from the similar
+list and 313 from the rules. With the chosen weights a category candidate cannot rank above the
+sixth similar candidate, so category candidates appear from the seventh position on and never on
+the four-product shelf. For nearly all products the hybrid list is thus the embedding list, and the
+rules change it where they exist.
+
+Table~\ref{tab:results-example} shows a product for which rules exist. The two rule candidates
+receive the scores $1.0/(10+1) = 0.0909$ and $1.0/(10+2) = 0.0833$ by Equation~\ref{eq:rrf} and rank
+above the first similar candidate, whose score is $0.6/(10+1) = 0.0545$.
+
+\begin{table}[H]
+  \centering
+  \caption{First positions of the hybrid list of the product ``Viva Everyday USB Hub 36f60d45''.}
+  \label{tab:results-example}
+  \tablestyle
+  \begin{tabularx}{\textwidth}{|C{1.3cm}|L{3.6cm}|C{1.3cm}|C{2.8cm}|>{\RaggedRight\arraybackslash}X|}
+    \hline
+    \rowcolor{headbg}
+    \textbf{Rank} & \textbf{Product} & \textbf{Source} & \textbf{Score} & \textbf{Reason shown} \\\hline
+    1 & Viva Essential Laptop Stand e53e557d & rule & 0.0909 & Bought together in 32 orders
+      (confidence 30\%, lift 172) \\\hline
+    2 & Forma Signature USB Hub 3f14d740 & rule & 0.0833 & Bought together in 12 orders
+      (confidence 11\%, lift 117) \\\hline
+    3 to 5 & Three other listings named Viva Everyday USB Hub & similar & 0.0545 to 0.0462 &
+      Similar product text (cosine 1.00) \\\hline
+  \end{tabularx}
+\end{table}
+
+\subsection{Basket-completion evaluation}
+\label{sec:results-basket}
+
+\paragraph{Protocol.}
+Each product of each held-out basket is used once as the context, and the other products of the
+basket are the targets $T$. The 617 held-out baskets give 1,354 cases. For a case, every strategy
+returns its stored list $R$ of $K = 10$ products for the context product. The baseline returns the
+ten most popular products of the training period, without the context product. Four measures are
+computed:
+\begin{align*}
+  \text{precision@}K &= \frac{|R \cap T|}{K}, &
+  \text{recall@}K &= \frac{|R \cap T|}{|T|},
+\end{align*}
+both averaged over the cases; the \emph{hit rate}, which is the share of cases with at least one
+target in the list; and the \emph{coverage}, which is the number of distinct products that appear in
+the lists of all cases, divided by the number of products on sale.
+
+\paragraph{Results.}
+Table~\ref{tab:results-basket} gives the results.
+
+\begin{table}[H]
+  \centering
+  \caption{Basket completion on 1,354 held-out cases from 617 baskets, $K = 10$.}
+  \label{tab:results-basket}
+  \tablestyle
+  \begin{tabularx}{\textwidth}{|>{\RaggedRight\arraybackslash}X|C{1.8cm}|C{1.5cm}|C{1.6cm}|C{2.0cm}|C{1.8cm}|}
+    \hline
+    \rowcolor{headbg}
+    \textbf{Strategy} & \textbf{Precision} & \textbf{Recall} & \textbf{Hit rate} &
+      \textbf{Cases with a hit} & \textbf{Coverage} \\\hline
+    Popularity (baseline) & 0.13\% & 1.11\% & 1.26\% & 17 & 0.03\% \\\hline
+    Rules only & 0.30\% & 2.62\% & 3.03\% & 41 & 0.25\% \\\hline
+    Similar only & 0.21\% & 1.49\% & 1.85\% & 25 & 27.79\% \\\hline
+    Hybrid & 0.44\% & 3.52\% & 4.21\% & 57 & 27.10\% \\\hline
+  \end{tabularx}
+\end{table}
+
+\paragraph{Analysis.}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{The hybrid list is the best on the three accuracy measures.} Its recall is 3.2
+  times the recall of the popularity baseline, 1.3 times that of the rules alone and 2.4 times that
+  of the similar list alone. It has a hit in 57 cases, more than either technique alone (41 and
+  25), so the two techniques succeed largely on different cases and their combination is
+  justified.
+  \item \textbf{All absolute values are low.} A hit requires one of very few specific products out
+  of 32,960 to appear among ten. Most held-out products were never bought together with another
+  product during the training period, so no rule exists for them, and the hybrid list has a hit in
+  57 of 1,354 cases. Precision is also bounded by the number of targets: a case with one target
+  cannot exceed a precision of 10\%.
+  \item \textbf{Rules are accurate where they exist.} The rule-only strategy more than doubles the
+  recall of the baseline although rules exist for under 1\% of the products. For every other
+  context it can only show popular products, which is why its lists show only 0.25\% of the
+  catalogue.
+  \item \textbf{The similar list contributes coverage and some hits.} Its hits are baskets in which
+  a buyer bought two products with the same or nearly the same text, that is, two listings of the
+  same kind of product.
+  Because every product has its own neighbours, the similar and hybrid lists reach more than a
+  quarter of the catalogue, against 0.03\% for the baseline, which always shows the same ten
+  products.
+  \item \textbf{The evidence is limited.} The held-out set has 617 baskets from three months, and
+  the strategies differ by tens of cases. One chronological split was used and no confidence
+  intervals were computed. The order of the strategies agrees with what the design predicts, but
+  the size of the differences is uncertain.
+  \item \textbf{The measure is strict.} A recommended product that would be an equally suitable
+  alternative to the purchased one counts as a miss. Basket completion therefore says little about
+  the quality of similar products, which is why the specification adds a manual review for them.
+\end{itemize}
+
+\subsection{Acceptance and status of the version}
+\label{sec:results-acceptance}
+
+Table~\ref{tab:results-acceptance} compares the stored results with the acceptance criteria.
+
+\begin{table}[H]
+  \centering
+  \caption{Acceptance checks of the version \code{hybrid-v1}.}
+  \label{tab:results-acceptance}
+  \tablestyle
+  \begin{tabularx}{\textwidth}{|>{\RaggedRight\arraybackslash}X|L{3.3cm}|L{3.1cm}|C{1.8cm}|}
+    \hline
+    \rowcolor{headbg}
+    \textbf{Check} & \textbf{Required} & \textbf{Measured} & \textbf{Outcome} \\\hline
+    Hybrid recall@10 against the baseline & At least 1.11\% & 3.52\% & Passed \\\hline
+    Hybrid coverage against the baseline & More than 0.03\% & 27.10\% & Passed \\\hline
+    Precision of similar products in the manual review & At least 0.5 & Not yet reviewed &
+      Pending \\\hline
+    Similar products against the category baseline in the manual review & Not below the
+      baseline & Not yet reviewed & Pending \\\hline
+  \end{tabularx}
+\end{table}
+
+The two basket checks are passed. The manual review is prepared but not completed. The pipeline
+samples 20 products that were sold, with a fixed seed. For each of them it takes the five nearest
+embedding neighbours and the five best-selling products of the same category, merges and shuffles
+them, and writes them to a sheet that does not reveal which method proposed a candidate. A reviewer
+marks each candidate as a suitable alternative or not, and the import computes the precision of
+both methods over five candidates. These judgements have not been recorded yet.
+
+As a consequence, the version has the status \emph{evaluated}. Publication refuses a version without
+a review result, so no version is published or active, and the storefront in live mode shows the
+placeholder list. Steps 5 and 6 of Section~\ref{sec:impl-source} complete the cycle. In view of
+Section~\ref{sec:results-embeddings}, the review will mainly show whether products with the same
+generated text are acceptable alternatives; it should not be read as evidence about the semantic
+quality of embeddings.
+
+\subsection{Limitations}
+\label{sec:results-limitations}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Sparse co-purchase.} Only 3.3\% of the baskets contain more than one product. Rules
+  cover under 1\% of the catalogue, and most of them rest on two baskets.
+  \item \textbf{Generated product text.} The embedding experiment cannot separate products beyond
+  category and template (Section~\ref{sec:results-embeddings}).
+  \item \textbf{Single-product context.} A list is computed for one product. The cart does not
+  combine the lists of all its products, as \req{FR-B04} intended.
+  \item \textbf{Offline evaluation only.} No interaction data is collected, so the effect of the
+  recommendations on buyers is not measured. The evaluation uses one split and an exact-match
+  measure.
+  \item \textbf{Manual review pending.} The acceptance decision for the stored version is not
+  complete, and no version is served yet.
+  \item \textbf{Reporting.} The dashboard computes its indicators from the operational database
+  and offers no choice of period (\req{FR-A03}).
+  \item \textbf{No access control.} The application has no authentication or user roles.
+  \item \textbf{Currency.} Imported prices are in Brazilian reais and the demonstration products
+  are priced in US dollars. The storefront shows every price with a dollar sign, and totals add
+  both without conversion.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+%  Conclusion
+% ---------------------------------------------------------------------
+\clearpage
+\section{Conclusion}
+\label{sec:conclusion}
+
+The project built a complete path from purchase transactions to explained recommendations: a
+store that records orders, a tested data warehouse that turns them into baskets and product text, a
+pipeline that mines association rules, trains word embeddings and fuses both into versioned lists,
+and a programming interface that serves the selected version with reasons. The three course topics
+are each implemented as a separate, measurable part of this path.
+
+The evaluation gives a clear but modest result. On later purchases the hybrid list reaches a recall
+of 3.52\% at ten products, against 2.62\% for rules alone, 1.49\% for similar products alone and
+1.11\% for the popularity baseline, and it covers 27\% of the catalogue against 0.03\%. The
+combination is therefore better than each technique alone. The data limits how far the result
+goes: products are rarely bought together, so the rules reach few products, and the catalogue text
+is generated, so the embeddings mostly reproduce the category.
+
+The following work would complete and extend the project.
+
+\begin{enumerate}[leftmargin=*]
+  \item Record the manual review, publish and activate the version, so that the storefront serves
+  the learned lists.
+  \item Replace the generated text with authentic product titles and descriptions, or add real
+  product attributes to the documents, and repeat the embedding experiment.
+  \item Combine the lists of all products in the cart, so that the context is the whole basket.
+  \item Let the dashboard read the warehouse marts and offer a choice of reporting period.
+  \item Add authentication with separate roles for the administrator and the data scientist.
+  \item Store the extracted datasets with each version, so that an earlier experiment can be
+  repeated after later warehouse refreshes.
+\end{enumerate}
 
 \clearpage
 \phantomsection
 \addcontentsline{toc}{section}{References}
-\begin{thebibliography}{9}
+\begin{thebibliography}{99}
   \bibitem{olist2026} Olist, \emph{Brazilian E-Commerce Public Dataset by Olist}.
     Kaggle. Available: \url{https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce}.
     Accessed: 10 October 2026.
@@ -1628,6 +2744,15 @@ from the mockups.
   \bibitem{cockburn2000} A.~Cockburn, \emph{Writing Effective Use Cases}. Addison-Wesley, 2000.
   \bibitem{kimball2013} R.~Kimball and M.~Ross, \emph{The Data Warehouse Toolkit: The Definitive Guide
     to Dimensional Modeling}, 3rd~ed. Wiley, 2013.
+  \bibitem{cormack2009} G.~V.~Cormack, C.~L.~A.~Clarke, and S.~B\"uttcher, ``Reciprocal rank fusion
+    outperforms Condorcet and individual rank learning methods,'' in \emph{Proc.\ 32nd Int.\ ACM SIGIR
+    Conf.\ Research and Development in Information Retrieval}, 2009, pp.~758--759.
+  \bibitem{raschka2018} S.~Raschka, ``MLxtend: Providing machine learning and data science utilities
+    and extensions to Python's scientific computing stack,'' \emph{J.\ Open Source Software}, vol.~3,
+    no.~24, p.~638, 2018.
+  \bibitem{rehurek2010} R.~\v{R}eh\r{u}\v{r}ek and P.~Sojka, ``Software framework for topic modelling
+    with large corpora,'' in \emph{Proc.\ LREC 2010 Workshop on New Challenges for NLP Frameworks},
+    2010, pp.~45--50.
 \end{thebibliography}
 
 \end{document}
