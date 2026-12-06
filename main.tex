@@ -2113,7 +2113,8 @@ the version moves through the statuses \emph{training}, \emph{trained}, \emph{ev
   Evaluate & \code{npm run ml:evaluate} & Runs the basket-completion evaluation and the two
     basket acceptance checks. Status: \emph{evaluated}. \\\hline
   Review & \code{npm run ml:review} & Writes a blind review sheet for similar products. With the
-    option \code{-{}-import}, reads the completed sheet and stores the review result. \\\hline
+    option \code{-{}-import}, reads the completed sheet and stores the review result. A sheet that
+    holds judgements is overwritten only with \code{-{}-force}. \\\hline
   Publish & \code{npm run ml:publish} & Compares the stored results with the acceptance
     criteria. Status: \emph{published} or \emph{rejected}; a missing result stops the step. \\\hline
   Activate & \code{npm run ml:activate} & Makes a published version the one that is served, and
@@ -2132,7 +2133,8 @@ new version with the earlier ones before publishing it.
 
 Table~\ref{tab:impl-api} lists the endpoints of the programming interface. Every request is
 validated, and a request that cannot be served is answered with a client-error status and a
-message.
+message. An order that keeps conflicting with other orders is the exception (see \emph{Orders}
+below).
 
 {\tablestyle
 \begin{longtable}{|L{6.4cm}|L{\dimexpr\textwidth-6.4cm-4\tabcolsep-3\arrayrulewidth\relax}|}
@@ -2177,8 +2179,9 @@ version is active, the service answers with a placeholder list taken from the ca
 product, so the storefront also works before a model has been trained.
 
 \paragraph{Storefront.}
-A product page shows two shelves of four products: ``bought together'' requests the hybrid
-strategy and ``similar products'' requests the similar strategy. The cart shows two suggestions from
+A product page shows one shelf of four products with two tabs: ``bought together'' requests the
+hybrid strategy and ``similar products'' requests the similar strategy. The cart shows two
+suggestions from
 the hybrid list of the product that was added most recently and leaves out products already in the
 cart. The dashboard shows the active version, its fusion weights and its evaluation results
 (\req{FR-A04}).
@@ -2187,7 +2190,9 @@ cart. The dashboard shows the active version, its fusion weights and its evaluat
 An order request carries a name, an e-mail address and the items. The service checks the stock,
 stores the order and its lines with the name and price at the time of purchase, and reduces the
 stock, all in one transaction at the strictest isolation level. If one product is not sufficiently
-stocked, nothing is stored and the response names the product.
+stocked, nothing is stored and the response names the product. An order that conflicts with
+another order placed at the same moment is run again, up to five attempts in total; if every
+attempt fails, the response has the status 503 and asks the buyer to try again.
 
 The programming interface has no authentication. The administration endpoints and pages are
 therefore open to anyone who can reach the server, which is acceptable only because the system runs
